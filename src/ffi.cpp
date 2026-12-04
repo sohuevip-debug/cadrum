@@ -112,6 +112,15 @@
 // --- I/O (BREP / STEP / progress) ---
 #include <BinTools.hxx>
 #include <STEPControl_Reader.hxx>
+#include <STEPCAFControl_Reader.hxx>
+#include <XCAFApp_Application.hxx>
+#include <XCAFDoc_DocumentTool.hxx>
+#include <XCAFDoc_ShapeTool.hxx>
+#include <TDocStd_Document.hxx>
+#include <TDF_Label.hxx>
+#include <TDF_LabelSequence.hxx>
+#include <TDataStd_Name.hxx>
+#include <TCollection_ExtendedString.hxx>
 #include <STEPControl_Writer.hxx>
 #include <Message_ProgressRange.hxx>
 #include <Message.hxx>
@@ -124,6 +133,7 @@
 #include <cmath>
 #include <cstring>
 #include <cstdint>
+#include <limits>
 #include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
@@ -2145,6 +2155,112 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_color_stream(
     }
 
     return solids_of(post);
+}
+
+// Convert XDE names to UTF-8 without passing through the process locale.
+static std::string xde_label_name(const TDF_Label& label) {
+    Handle(TDataStd_Name) name_attribute;
+    if (!label.FindAttribute(TDataStd_Name::GetID(), name_attribute)) return {};
+    const TCollection_ExtendedString& extended = name_attribute->Get();
+    std::vector<char> utf8(static_cast<size_t>(extended.LengthOfCString()) + 1, '\0');
+    Standard_PCharacter buffer = utf8.data();
+    extended.ToUTF8CString(buffer);
+    return std::string(utf8.data());
+}
+
+static uint32_t append_step_assembly_node(
+    const TDF_Label& source_label,
+    uint32_t parent_index,
+    const TopLoc_Location& parent_location,
+    bool is_component,
+    rust::Vec<StepAssemblyNodeData>& out_nodes,
+    rust::Vec<uint32_t>& out_geometry_node_indices,
+    std::vector<TopoDS_Solid>& out_solids)
+{
+    TDF_Label definition_label = source_label;
+    TopLoc_Location world_location = parent_location;
+    if (is_component) {
+        TDF_Label referred_label;
+        if (XCAFDoc_ShapeTool::GetReferredShape(source_label, referred_label)) {
+            definition_label = referred_label;
+        }
+        world_location = parent_location * XCAFDoc_ShapeTool::GetLocation(source_label);
+    }
+
+    const bool is_assembly = XCAFDoc_ShapeTool::IsAssembly(definition_label);
+    std::string name = xde_label_name(source_label);
+    if (name.empty() && is_component) name = xde_label_name(definition_label);
+    if (name.empty()) name = is_assembly ? "Assembly" : "Part";
+
+    const uint32_t node_index = static_cast<uint32_t>(out_nodes.size());
+    StepAssemblyNodeData node;
+    node.name = rust::String(name);
+    node.parent_index = parent_index;
+    node.is_assembly = is_assembly;
+    out_nodes.push_back(std::move(node));
+
+    if (is_assembly) {
+        TDF_LabelSequence components;
+        if (XCAFDoc_ShapeTool::GetComponents(definition_label, components, false)) {
+            for (int index = 1; index <= components.Length(); ++index) {
+                append_step_assembly_node(
+                    components.Value(index), node_index, world_location, true,
+                    out_nodes, out_geometry_node_indices, out_solids);
+            }
+        }
+        return node_index;
+    }
+
+    TopoDS_Shape shape = XCAFDoc_ShapeTool::GetShape(definition_label);
+    if (shape.IsNull()) return node_index;
+    shape = shape.Moved(world_location);
+    // Match the existing STEP reader's orphan-shell recovery for each part,
+    // while keeping every recovered solid associated with its source part node.
+    TopoDS_Shape recovered = try_sew_orphan_faces(shape, nullptr);
+    for (TopExp_Explorer explorer(recovered, TopAbs_SOLID); explorer.More(); explorer.Next()) {
+        out_solids.push_back(TopoDS::Solid(explorer.Current()));
+        out_geometry_node_indices.push_back(node_index);
+    }
+    return node_index;
+}
+
+std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_stream(
+    RustReader& reader,
+    rust::Vec<StepAssemblyNodeData>& out_nodes,
+    rust::Vec<uint32_t>& out_geometry_node_indices)
+{
+    STEPCAFControl_Reader step_reader;
+    step_reader.SetNameMode(true);
+    step_reader.SetColorMode(true);
+    RustReadStreambuf sbuf(reader);
+    std::istream input(&sbuf);
+    if (step_reader.ReadStream("stream", input) != IFSelect_RetDone) {
+        throw std::runtime_error("STEPCAFControl_Reader could not read the stream");
+    }
+
+    Handle(TDocStd_Document) document;
+    Handle(XCAFApp_Application) application = XCAFApp_Application::GetApplication();
+    application->NewDocument("BinXCAF", document);
+    if (document.IsNull() || !step_reader.Transfer(document)) {
+        throw std::runtime_error("STEPCAFControl_Reader could not transfer the XDE document");
+    }
+
+    Handle(XCAFDoc_ShapeTool) shape_tool = XCAFDoc_DocumentTool::ShapeTool(document->Main());
+    if (shape_tool.IsNull()) throw std::runtime_error("XDE document has no shape tool");
+
+    NCollection_Sequence<TDF_Label> free_shapes;
+    shape_tool->GetFreeShapes(free_shapes);
+    if (free_shapes.IsEmpty()) throw std::runtime_error("STEP file contains no free XDE shapes");
+
+    auto solids = std::make_unique<std::vector<TopoDS_Solid>>();
+    const TopLoc_Location identity;
+    const uint32_t no_parent = std::numeric_limits<uint32_t>::max();
+    for (int index = 1; index <= free_shapes.Length(); ++index) {
+        append_step_assembly_node(
+            free_shapes.Value(index), no_parent, identity, false,
+            out_nodes, out_geometry_node_indices, *solids);
+    }
+    return solids;
 }
 
 // STEPCAFControl_ActorWrite with no registered assembly: a compound is never
