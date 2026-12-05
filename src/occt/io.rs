@@ -112,6 +112,19 @@ pub(super) fn read_step_assembly<R: Read>(reader: &mut R) -> Result<StepAssembly
 			"STEP XDE geometry-to-node mapping is inconsistent",
 		)));
 	}
+	// Every component occurrence must own an independent OCCT topology identity.
+	// XDE may reuse one part definition at multiple placements; sharing its TShape
+	// would make Solid::id() and face-color keys collide across visible instances.
+	let mut solid_ids = std::collections::HashSet::with_capacity(raw_solids.len());
+	for solid in raw_solids.iter() {
+		let id = ffi::solid_tshape_id(solid);
+		if !solid_ids.insert(id) {
+			return Err(Error::Io(std::io::Error::new(
+				std::io::ErrorKind::InvalidData,
+				format!("STEP XDE contains repeated solid topology identity {id}"),
+			)));
+		}
+	}
 	// The C++ walker emits nodes in preorder. Enforce that contract here so a
 	// malformed FFI result cannot create dangling parents or silently attach a
 	// solid to a nonexistent tree node.
