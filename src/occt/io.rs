@@ -112,6 +112,29 @@ pub(super) fn read_step_assembly<R: Read>(reader: &mut R) -> Result<StepAssembly
 			"STEP XDE geometry-to-node mapping is inconsistent",
 		)));
 	}
+	// The C++ walker emits nodes in preorder. Enforce that contract here so a
+	// malformed FFI result cannot create dangling parents or silently attach a
+	// solid to a nonexistent tree node.
+	for (index, node) in raw_nodes.iter().enumerate() {
+		if node.parent_index != u32::MAX && node.parent_index as usize >= index {
+			return Err(Error::Io(std::io::Error::new(
+				std::io::ErrorKind::InvalidData,
+				format!("STEP XDE node {index} has invalid/non-preceding parent {}", node.parent_index),
+			)));
+		}
+	}
+	if let Some(index) = geometry_node_indices.iter().find(|&&index| index as usize >= raw_nodes.len()) {
+		return Err(Error::Io(std::io::Error::new(
+			std::io::ErrorKind::InvalidData,
+			format!("STEP XDE solid references missing node {index}"),
+		)));
+	}
+	if color_ids.len().checked_mul(3) != Some(rgb.len()) {
+		return Err(Error::Io(std::io::Error::new(
+			std::io::ErrorKind::InvalidData,
+			"STEP XDE color ID/RGB buffer lengths are inconsistent",
+		)));
+	}
 	let nodes = raw_nodes.into_iter().map(|node| StepAssemblyNode {
 		name: node.name,
 		parent: (node.parent_index != u32::MAX).then_some(node.parent_index as usize),
