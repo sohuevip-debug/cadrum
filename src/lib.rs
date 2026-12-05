@@ -83,6 +83,9 @@ impl Edge {
 	pub fn circle(radius: f64, axis: DVec3) -> Result<crate::Edge, Error> {
 		<Self as crate::traits::EdgeStruct>::circle(radius, axis)
 	}
+	pub fn ellipse_arc(center: DVec3, normal: DVec3, major_axis: DVec3, major_radius: f64, minor_radius: f64, start: f64, end: f64) -> Result<crate::Edge, Error> {
+		<Self as crate::traits::EdgeStruct>::ellipse_arc(center, normal, major_axis, major_radius, minor_radius, start, end)
+	}
 	pub fn line(a: DVec3, b: DVec3) -> Result<crate::Edge, Error> {
 		<Self as crate::traits::EdgeStruct>::line(a, b)
 	}
