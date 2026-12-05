@@ -93,10 +93,14 @@ pub(super) fn read_step_assembly<R: Read>(reader: &mut R) -> Result<StepAssembly
 	let mut rust_reader = RustReader::from_ref(reader);
 	let mut raw_nodes = Vec::new();
 	let mut geometry_node_indices = Vec::new();
+	let mut color_ids = Vec::new();
+	let mut rgb = Vec::new();
 	let raw_solids = ffi::read_step_assembly_stream(
 		&mut rust_reader,
 		&mut raw_nodes,
 		&mut geometry_node_indices,
+		&mut color_ids,
+		&mut rgb,
 	).map_err(|e| Error::Io(std::io::Error::new(
 		std::io::ErrorKind::InvalidData,
 		format!("step XDE: {}", e.what()),
@@ -113,7 +117,11 @@ pub(super) fn read_step_assembly<R: Read>(reader: &mut R) -> Result<StepAssembly
 		parent: (node.parent_index != u32::MAX).then_some(node.parent_index as usize),
 		is_assembly: node.is_assembly,
 	}).collect();
-	let solids = Solid::from_ffi(&raw_solids, &std::collections::HashMap::new(), &[])
+	let colormap: std::collections::HashMap<u64, Color> = color_ids.into_iter()
+		.zip(rgb.chunks_exact(3))
+		.map(|(id, color)| (id, Color { r: color[0], g: color[1], b: color[2] }))
+		.collect();
+	let solids = Solid::from_ffi(&raw_solids, &colormap, &[])
 		.into_iter()
 		.zip(geometry_node_indices)
 		.map(|(solid, node_index)| (node_index as usize, solid))
