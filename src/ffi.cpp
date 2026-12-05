@@ -2338,10 +2338,11 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_stream(
     auto solids = std::make_unique<std::vector<TopoDS_Solid>>();
     const TopLoc_Location identity;
     const uint32_t no_parent = std::numeric_limits<uint32_t>::max();
+    std::vector<TDF_Label> assembly_stack;
     for (int index = 1; index <= free_shapes.Length(); ++index) {
         append_step_assembly_node(
             free_shapes.Value(index), no_parent, identity, false, color_tool,
-            out_nodes, out_geometry_node_indices, out_color_ids, out_rgb, *solids, {});
+            out_nodes, out_geometry_node_indices, out_color_ids, out_rgb, *solids, assembly_stack);
     }
     return solids;
 }
