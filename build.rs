@@ -358,7 +358,7 @@ mod source {
 			.define("BUILD_MODULE_ModelingAlgorithms", "ON")
 			.define("BUILD_MODULE_DataExchange", "ON")
 			.define("BUILD_MODULE_Visualization", "OFF")
-			.define("BUILD_MODULE_ApplicationFramework", "OFF")
+			.define("BUILD_MODULE_ApplicationFramework", "ON")
 			.define("BUILD_MODULE_Draw", "OFF")
 			.define("BUILD_DOC_Overview", "OFF")
 			.define("BUILD_DOC_RefMan", "OFF")
