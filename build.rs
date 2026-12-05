@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 const OCCT_VERSION: &str = "V8_0_1";
 
 /// Build revision for prebuilt tarballs. Update this when making non-OCCT-breaking changes that require cache invalidation (e.g. patch updates, build script changes, EH encoding changes, etc).
-const BUILD_REVISION: &str = "rev4";
+const BUILD_REVISION: &str = "rev5";
 
 fn release_name() -> String {
 	let target = env::var("TARGET").unwrap();
@@ -131,7 +131,7 @@ fn find_occt_whitelist(occt_root: &Path) -> Option<Vec<PathBuf>> {
 }
 
 /// OCCT toolkits to link against (OCCT 7.8+ / 8.x naming).
-const OCC_LIBS: &[&str] = &["TKernel", "TKMath", "TKBRep", "TKTopAlgo", "TKPrim", "TKBO", "TKBool", "TKShHealing", "TKMesh", "TKGeomBase", "TKGeomAlgo", "TKG3d", "TKG2d", "TKXSBase", "TKDE", "TKDECascade", "TKOffset", "TKFillet", "TKFeat", "TKDESTEP", "TKXCAF", "TKCAF", "TKLCAF", "TKCDF", "TKVCAF", "TKService", "TKStd", "TKStdL", "TKBinL", "TKXmlL"];
+const OCC_LIBS: &[&str] = &["TKernel", "TKMath", "TKBRep", "TKTopAlgo", "TKPrim", "TKBO", "TKBool", "TKShHealing", "TKMesh", "TKGeomBase", "TKGeomAlgo", "TKG3d", "TKG2d", "TKXSBase", "TKDE", "TKDECascade", "TKOffset", "TKFillet", "TKFeat", "TKDESTEP", "TKXCAF", "TKCAF", "TKLCAF", "TKCDF", "TKStd", "TKStdL", "TKBinL", "TKXmlL"];
 
 /// Apply target-conditional C++ compiler flags through `apply`, which forwards each flag
 /// to the concrete builder (`cc::Build::flag` for the wrapper, `cmake::Config::cxxflag` for
@@ -538,6 +538,7 @@ mod source {
 		let name = path.file_name()?.to_str()?;
 
 		match name {
+			"XCAFDoc_VisMaterial.cxx" => Some(stub_content(path, true)),
 			"XCAFPrs_Texture.cxx" => Some(stub_content(path, false)),
 
 			"Standard_StackTrace.cxx" => {
@@ -565,6 +566,12 @@ mod source {
 			// #209 はこれを dead と判断して削除したが、検証が wasm のみで、windows-gnu (mingw) ビルドでは
 			// 経路が生きていた。外すと OCCT が setjmp/longjmp ベースの Standard_ErrorHandler を使い、
 			// mingw 新版が廃止した `_setjmp` への未定義参照が出てリンク不能になる (rev3 の windows-gnu 回帰)。
+			// Keep the headless XDE reader independent of visual-material rendering.
+			"STEPConstruct_RenderingProperties.cxx" => {
+				let content = std::fs::read_to_string(path).ok()?;
+				Some(content.replace("Init(theMaterial->ConvertToCommonMaterial());", "// Init(theMaterial->ConvertToCommonMaterial());  // patched out by cadrum build.rs"))
+			}
+
 			"occt_defs_flags.cmake" => {
 				let content = std::fs::read_to_string(path).ok()?;
 				let needle = "add_definitions(-DOCC_CONVERT_SIGNALS)";
