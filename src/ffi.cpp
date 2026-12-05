@@ -2209,19 +2209,28 @@ static uint32_t append_step_assembly_node(
     rust::Vec<uint32_t>& out_geometry_node_indices,
     rust::Vec<uint64_t>& out_color_ids,
     rust::Vec<float>& out_rgb,
-    std::vector<TopoDS_Solid>& out_solids)
+    std::vector<TopoDS_Solid>& out_solids,
+    std::vector<TDF_Label>& assembly_stack)
 {
     TDF_Label definition_label = source_label;
     TopLoc_Location world_location = parent_location;
     if (is_component) {
         TDF_Label referred_label;
-        if (XCAFDoc_ShapeTool::GetReferredShape(source_label, referred_label)) {
-            definition_label = referred_label;
+        if (!XCAFDoc_ShapeTool::GetReferredShape(source_label, referred_label) || referred_label.IsNull()) {
+            throw std::runtime_error("STEP XDE assembly component has no referred definition");
         }
+        definition_label = referred_label;
+        // Component locations are relative to their containing assembly. Compose
+        // each level exactly once while descending the occurrence tree.
         world_location = parent_location * XCAFDoc_ShapeTool::GetLocation(source_label);
     }
 
     const bool is_assembly = XCAFDoc_ShapeTool::IsAssembly(definition_label);
+    if (is_assembly && std::any_of(assembly_stack.begin(), assembly_stack.end(),
+            [&](const TDF_Label& ancestor) { return ancestor.IsEqual(definition_label); })) {
+        throw std::runtime_error("STEP XDE contains a cyclic nested assembly reference");
+    }
+
     std::string name = xde_label_name(source_label);
     if (name.empty() && is_component) name = xde_label_name(definition_label);
     if (name.empty()) name = is_assembly ? "Assembly" : "Part";
@@ -2234,14 +2243,19 @@ static uint32_t append_step_assembly_node(
     out_nodes.push_back(std::move(node));
 
     if (is_assembly) {
+        assembly_stack.push_back(definition_label);
         TDF_LabelSequence components;
-        if (XCAFDoc_ShapeTool::GetComponents(definition_label, components, false)) {
-            for (int index = 1; index <= components.Length(); ++index) {
-                append_step_assembly_node(
-                    components.Value(index), node_index, world_location, true,
-                    color_tool, out_nodes, out_geometry_node_indices, out_color_ids, out_rgb, out_solids);
-            }
+        if (!XCAFDoc_ShapeTool::GetComponents(definition_label, components, false)) {
+            assembly_stack.pop_back();
+            throw std::runtime_error("STEP XDE assembly has no readable component sequence");
         }
+        for (int index = 1; index <= components.Length(); ++index) {
+            append_step_assembly_node(
+                components.Value(index), node_index, world_location, true,
+                color_tool, out_nodes, out_geometry_node_indices, out_color_ids, out_rgb, out_solids,
+                assembly_stack);
+        }
+        assembly_stack.pop_back();
         return node_index;
     }
 
@@ -2327,7 +2341,7 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_stream(
     for (int index = 1; index <= free_shapes.Length(); ++index) {
         append_step_assembly_node(
             free_shapes.Value(index), no_parent, identity, false, color_tool,
-            out_nodes, out_geometry_node_indices, out_color_ids, out_rgb, *solids);
+            out_nodes, out_geometry_node_indices, out_color_ids, out_rgb, *solids, {});
     }
     return solids;
 }
