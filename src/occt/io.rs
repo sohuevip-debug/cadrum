@@ -129,18 +129,35 @@ pub(super) fn read_step_assembly<R: Read>(reader: &mut R) -> Result<StepAssembly
 	// malformed FFI result cannot create dangling parents or silently attach a
 	// solid to a nonexistent tree node.
 	for (index, node) in raw_nodes.iter().enumerate() {
-		if node.parent_index != u32::MAX && node.parent_index as usize >= index {
-			return Err(Error::Io(std::io::Error::new(
-				std::io::ErrorKind::InvalidData,
-				format!("STEP XDE node {index} has invalid/non-preceding parent {}", node.parent_index),
-			)));
+		if node.parent_index != u32::MAX {
+			let parent_index = node.parent_index as usize;
+			if parent_index >= index {
+				return Err(Error::Io(std::io::Error::new(
+					std::io::ErrorKind::InvalidData,
+					format!("STEP XDE node {index} has invalid/non-preceding parent {}", node.parent_index),
+				)));
+			}
+			if !raw_nodes[parent_index].is_assembly {
+				return Err(Error::Io(std::io::Error::new(
+					std::io::ErrorKind::InvalidData,
+					format!("STEP XDE node {index} is attached to non-assembly parent {parent_index}"),
+				)));
+			}
 		}
 	}
-	if let Some(index) = geometry_node_indices.iter().find(|&&index| index as usize >= raw_nodes.len()) {
-		return Err(Error::Io(std::io::Error::new(
-			std::io::ErrorKind::InvalidData,
-			format!("STEP XDE solid references missing node {index}"),
-		)));
+	for &node_index in &geometry_node_indices {
+		let Some(node) = raw_nodes.get(node_index as usize) else {
+			return Err(Error::Io(std::io::Error::new(
+				std::io::ErrorKind::InvalidData,
+				format!("STEP XDE solid references missing node {node_index}"),
+			)));
+		};
+		if node.is_assembly {
+			return Err(Error::Io(std::io::Error::new(
+				std::io::ErrorKind::InvalidData,
+				format!("STEP XDE solid is incorrectly attached to assembly node {node_index}"),
+			)));
+		}
 	}
 	if color_ids.len().checked_mul(3) != Some(rgb.len()) {
 		return Err(Error::Io(std::io::Error::new(
