@@ -106,3 +106,20 @@ fn is_loop_gap_at_precision_distance() {
 	let closed = [Edge::line(a, b).unwrap(), Edge::line(b, c).unwrap(), Edge::line(c, a).unwrap()];
 	assert!(Edge::is_loop(&closed));
 }
+
+#[test]
+fn exact_ellipse_arc_has_requested_endpoints_and_orientation() {
+	let a = std::f64::consts::FRAC_PI_2;
+	let edge = Edge::ellipse_arc(DVec3::ZERO, -DVec3::Y, DVec3::X, 4.0, 2.0, a, 0.0).unwrap();
+	assert!(approx_eq(edge.start_point(), DVec3::new(0.0, 0.0, 2.0), TOL), "start={:?}", edge.start_point());
+	assert!(approx_eq(edge.end_point(), DVec3::new(4.0, 0.0, 0.0), TOL), "end={:?}", edge.end_point());
+	let (point, tangent) = edge.project(DVec3::new(2.0, 0.0, 2.0));
+	assert!(point.is_finite() && tangent.is_finite());
+	assert!((point.x / 4.0).powi(2) + (point.z / 2.0).powi(2) - 1.0 < 1.0e-6);
+}
+
+#[test]
+fn ellipse_arc_rejects_invalid_radii_and_axes() {
+	assert!(Edge::ellipse_arc(DVec3::ZERO, DVec3::Y, DVec3::Y, 4.0, 2.0, 0.0, 1.0).is_err());
+	assert!(Edge::ellipse_arc(DVec3::ZERO, DVec3::Y, DVec3::X, 2.0, 4.0, 0.0, 1.0).is_err());
+}

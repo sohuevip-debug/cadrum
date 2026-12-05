@@ -253,6 +253,17 @@ std::unique_ptr<TopoDS_Edge> make_arc_edge(
     double mx, double my, double mz,
     double ex, double ey, double ez);
 
+// Construct an exact trimmed ellipse edge. The major axis is the local X
+// direction of gp_Ax2; local Y is normal × major_axis. If end < start the
+// resulting edge is reversed so its topological orientation follows the
+// requested parameter direction.
+std::unique_ptr<TopoDS_Edge> make_ellipse_arc_edge(
+    double cx, double cy, double cz,
+    double nx, double ny, double nz,
+    double ax, double ay, double az,
+    double major_radius, double minor_radius,
+    double start, double end);
+
 // Cubic B-spline edge interpolating data points.
 //
 // `coords` is a flat array of xyz triples (length must be a multiple of 3

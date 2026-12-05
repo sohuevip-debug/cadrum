@@ -89,6 +89,23 @@ impl EdgeStruct for Edge {
 		Ok(Edge { inner })
 	}
 
+	fn ellipse_arc(center: DVec3, normal: DVec3, major_axis: DVec3, major_radius: f64, minor_radius: f64, start: f64, end: f64) -> Result<Self, Error> {
+		if !center.is_finite() || !normal.is_finite() || !major_axis.is_finite()
+			|| !major_radius.is_finite() || !minor_radius.is_finite()
+			|| !start.is_finite() || !end.is_finite()
+			|| major_radius <= 0.0 || minor_radius <= 0.0 || major_radius < minor_radius
+			|| (end - start).abs() <= f64::EPSILON {
+			return Err(Error::Edge(format!("ellipse_arc: invalid center/axes/radii/parameters: center={center:?}, normal={normal:?}, major_axis={major_axis:?}, radii=({major_radius},{minor_radius}), params=({start},{end})")));
+		}
+		let inner = ffi::make_ellipse_arc_edge(
+			center.x, center.y, center.z,
+			normal.x, normal.y, normal.z,
+			major_axis.x, major_axis.y, major_axis.z,
+			major_radius, minor_radius, start, end,
+		).map_err(|e| Error::Edge(format!("ellipse_arc: {}", e.what())))?;
+		Ok(Edge { inner })
+	}
+
 	fn line(a: DVec3, b: DVec3) -> Result<Self, Error> {
 		let inner = ffi::make_line_edge(a.x, a.y, a.z, b.x, b.y, b.z).map_err(|e| Error::Edge(format!("line: a={a:?}, b={b:?}: {}", e.what())))?;
 		Ok(Edge { inner })

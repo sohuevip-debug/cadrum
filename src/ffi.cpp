@@ -25,6 +25,8 @@
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Circ.hxx>
+#include <gp_Elips.hxx>
+#include <Geom_Ellipse.hxx>
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Pln.hxx>
@@ -1177,6 +1179,35 @@ std::unique_ptr<TopoDS_Edge> make_arc_edge(
     BRepBuilderAPI_MakeEdge edgeMaker(maker.Value());
     if (!edgeMaker.IsDone()) throw std::runtime_error("BRepBuilderAPI_MakeEdge did not complete");
     return std::make_unique<TopoDS_Edge>(edgeMaker.Edge());
+}
+
+std::unique_ptr<TopoDS_Edge> make_ellipse_arc_edge(
+    double cx, double cy, double cz,
+    double nx, double ny, double nz,
+    double ax, double ay, double az,
+    double major_radius, double minor_radius,
+    double start, double end)
+{
+    if (!std::isfinite(major_radius) || !std::isfinite(minor_radius)
+        || !std::isfinite(start) || !std::isfinite(end)
+        || major_radius < minor_radius || minor_radius <= Precision::Confusion()
+        || std::abs(end - start) <= Precision::Angular()) {
+        throw std::runtime_error("ellipse arc requires major_radius >= minor_radius > confusion and distinct finite parameters");
+    }
+    gp_Dir normal(nx, ny, nz);
+    gp_Dir major_axis(ax, ay, az);
+    if (std::abs(normal.Dot(major_axis)) > 1.0e-8) {
+        throw std::runtime_error("ellipse major axis must be perpendicular to its normal");
+    }
+    gp_Ax2 placement(gp_Pnt(cx, cy, cz), normal, major_axis);
+    gp_Elips ellipse(placement, major_radius, minor_radius);
+    const double first = std::min(start, end);
+    const double last = std::max(start, end);
+    BRepBuilderAPI_MakeEdge edgeMaker(ellipse, first, last);
+    if (!edgeMaker.IsDone()) throw std::runtime_error("BRepBuilderAPI_MakeEdge ellipse arc did not complete");
+    TopoDS_Edge edge = edgeMaker.Edge();
+    if (end < start) edge.Reverse();
+    return std::make_unique<TopoDS_Edge>(edge);
 }
 
 // Cubic B-spline edge interpolating the given data points.

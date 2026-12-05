@@ -394,6 +394,13 @@ pub trait EdgeStruct: Sized + Clone + Debug + Transform {
 	/// edge into place rather than relying on the implicit choice.
 	fn circle(radius: f64, axis: DVec3) -> Result<Self, Error>;
 
+	/// Exact elliptical arc in 3D. The local X direction is `major_axis`,
+	/// and local Y is `normal × major_axis`. Radii must satisfy
+	/// `major_radius >= minor_radius > 0`; parameters are radians on the
+	/// underlying ellipse. A descending parameter interval reverses edge
+	/// orientation while preserving the requested start/end points.
+	fn ellipse_arc(center: DVec3, normal: DVec3, major_axis: DVec3, major_radius: f64, minor_radius: f64, start: f64, end: f64) -> Result<Self, Error>;
+
 	/// Straight line segment from `a` to `b`. Fails with `Error::Edge` if
 	/// `a == b` (zero-length segment).
 	fn line(a: DVec3, b: DVec3) -> Result<Self, Error>;
