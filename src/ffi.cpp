@@ -2240,7 +2240,7 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_stream(
 
     Handle(TDocStd_Document) document;
     Handle(XCAFApp_Application) application = XCAFApp_Application::GetApplication();
-    application->NewDocument("BinXCAF", document);
+    application->NewDocument("MDTV-XCAF", document);
     if (document.IsNull() || !step_reader.Transfer(document)) {
         throw std::runtime_error("STEPCAFControl_Reader could not transfer the XDE document");
     }
@@ -2248,7 +2248,7 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_stream(
     Handle(XCAFDoc_ShapeTool) shape_tool = XCAFDoc_DocumentTool::ShapeTool(document->Main());
     if (shape_tool.IsNull()) throw std::runtime_error("XDE document has no shape tool");
 
-    NCollection_Sequence<TDF_Label> free_shapes;
+    TDF_LabelSequence free_shapes;
     shape_tool->GetFreeShapes(free_shapes);
     if (free_shapes.IsEmpty()) throw std::runtime_error("STEP file contains no free XDE shapes");
 
