@@ -44,6 +44,23 @@ fn remap_colormap_by_order(old_inner: &ffi::TopoDS_Solid, new_inner: &ffi::TopoD
 /// a new `Solid` via `Solid::new`, these caches are invalidated automatically
 /// (new instance → fresh `OnceLock::new()`). See
 /// `notes/20260420-OCCTトポロジ不変性と設計含意.md`.
+/// One source node from a STEP XDE assembly tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepAssemblyNode {
+    pub name: String,
+    /// Parent node index; None denotes a document root.
+    pub parent: Option<usize>,
+    pub is_assembly: bool,
+}
+
+/// STEP geometry paired with its owning source assembly node.
+#[derive(Debug)]
+pub struct StepAssemblyData {
+    pub nodes: Vec<StepAssemblyNode>,
+    /// (node_index, solid) pairs. Multiple solids may belong to one part node.
+    pub solids: Vec<(usize, Solid)>,
+}
+
 pub struct Solid {
 	inner: cxx::UniquePtr<ffi::TopoDS_Solid>,
 	edges: OnceLock<Vec<Edge>>,
@@ -71,6 +88,11 @@ impl Solid {
 	/// Create a `Solid` from a `TopoDS_Solid`.
 	pub(crate) fn new(inner: cxx::UniquePtr<ffi::TopoDS_Solid>, colormap: std::collections::HashMap<u64, crate::common::color::Color>, history: Vec<u64>) -> Self {
 		Solid { inner, edges: OnceLock::new(), faces: OnceLock::new(), colormap, history }
+	}
+
+	/// Read STEP through OCCT XDE, preserving assembly/component names and placements.
+	pub fn read_step_assembly<R: std::io::Read>(reader: &mut R) -> Result<StepAssemblyData, Error> {
+		super::io::read_step_assembly(reader)
 	}
 
 	// ==================== Internal accessors ====================
