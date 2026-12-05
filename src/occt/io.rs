@@ -3,7 +3,7 @@
 
 use super::ffi;
 use super::ffi::{RustReader, RustWriter};
-use super::solid::Solid;
+use super::solid::{Solid, StepAssemblyData, StepAssemblyNode};
 use crate::common::error::Error;
 use std::io::{Read, Write};
 
@@ -85,6 +85,40 @@ pub(super) fn read_step<R: Read>(reader: &mut R) -> Result<Vec<Solid>, Error> {
 	let solids = ffi::read_step_color_stream(&mut rust_reader, &mut ids, &mut rgb).map_err(|e| Error::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("step: {}", e.what()))))?;
 	let colormap: std::collections::HashMap<u64, Color> = ids.into_iter().zip(rgb.chunks_exact(3)).map(|(id, c)| (id, Color { r: c[0], g: c[1], b: c[2] })).collect();
 	Ok(Solid::from_ffi(&solids, &colormap, &[]))
+}
+
+
+/// Read STEP using XDE and preserve the source assembly tree.
+pub(super) fn read_step_assembly<R: Read>(reader: &mut R) -> Result<StepAssemblyData, Error> {
+	let mut rust_reader = RustReader::from_ref(reader);
+	let mut raw_nodes = Vec::new();
+	let mut geometry_node_indices = Vec::new();
+	let raw_solids = ffi::read_step_assembly_stream(
+		&mut rust_reader,
+		&mut raw_nodes,
+		&mut geometry_node_indices,
+	).map_err(|e| Error::Io(std::io::Error::new(
+		std::io::ErrorKind::InvalidData,
+		format!("step XDE: {}", e.what()),
+	)))?;
+
+	if raw_solids.len() != geometry_node_indices.len() {
+		return Err(Error::Io(std::io::Error::new(
+			std::io::ErrorKind::InvalidData,
+			"STEP XDE geometry-to-node mapping is inconsistent",
+		)));
+	}
+	let nodes = raw_nodes.into_iter().map(|node| StepAssemblyNode {
+		name: node.name,
+		parent: (node.parent_index != u32::MAX).then_some(node.parent_index as usize),
+		is_assembly: node.is_assembly,
+	}).collect();
+	let solids = Solid::from_ffi(&raw_solids, &std::collections::HashMap::new(), &[])
+		.into_iter()
+		.zip(geometry_node_indices)
+		.map(|(solid, node_index)| (node_index as usize, solid))
+		.collect();
+	Ok(StepAssemblyData { nodes, solids })
 }
 
 pub(super) fn read_brep<R: Read>(reader: &mut R) -> Result<Vec<Solid>, Error> {
