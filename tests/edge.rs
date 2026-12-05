@@ -115,7 +115,7 @@ fn exact_ellipse_arc_has_requested_endpoints_and_orientation() {
 	assert!(approx_eq(edge.end_point(), DVec3::new(4.0, 0.0, 0.0), TOL), "end={:?}", edge.end_point());
 	let (point, tangent) = edge.project(DVec3::new(2.0, 0.0, 2.0));
 	assert!(point.is_finite() && tangent.is_finite());
-	assert!((point.x / 4.0).powi(2) + (point.z / 2.0).powi(2) - 1.0 < 1.0e-6);
+	assert!(((point.x / 4.0).powi(2) + (point.z / 2.0).powi(2) - 1.0).abs() < 1.0e-6);
 }
 
 #[test]
