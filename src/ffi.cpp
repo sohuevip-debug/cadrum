@@ -116,6 +116,7 @@
 #include <XCAFApp_Application.hxx>
 #include <XCAFDoc_DocumentTool.hxx>
 #include <XCAFDoc_ShapeTool.hxx>
+#include <XCAFDoc_ColorTool.hxx>
 #include <TDocStd_Document.hxx>
 #include <TDF_Label.hxx>
 #include <TDF_LabelSequence.hxx>
@@ -2168,13 +2169,34 @@ static std::string xde_label_name(const TDF_Label& label) {
     return std::string(utf8.data());
 }
 
+static void emit_xde_color(
+    const TopoDS_Shape& shape,
+    const Handle(XCAFDoc_ColorTool)& color_tool,
+    rust::Vec<uint64_t>& out_color_ids,
+    rust::Vec<float>& out_rgb)
+{
+    Quantity_Color color;
+    bool found = color_tool->GetColor(shape, XCAFDoc_ColorSurf, color)
+        || color_tool->GetColor(shape, XCAFDoc_ColorGen, color);
+    if (!found) found = color_tool->GetInstanceColor(shape, XCAFDoc_ColorSurf, color)
+        || color_tool->GetInstanceColor(shape, XCAFDoc_ColorGen, color);
+    if (!found) return;
+    out_color_ids.push_back(reinterpret_cast<uint64_t>(shape.TShape().get()));
+    out_rgb.push_back(static_cast<float>(color.Red()));
+    out_rgb.push_back(static_cast<float>(color.Green()));
+    out_rgb.push_back(static_cast<float>(color.Blue()));
+}
+
 static uint32_t append_step_assembly_node(
     const TDF_Label& source_label,
     uint32_t parent_index,
     const TopLoc_Location& parent_location,
     bool is_component,
+    const Handle(XCAFDoc_ColorTool)& color_tool,
     rust::Vec<StepAssemblyNodeData>& out_nodes,
     rust::Vec<uint32_t>& out_geometry_node_indices,
+    rust::Vec<uint64_t>& out_color_ids,
+    rust::Vec<float>& out_rgb,
     std::vector<TopoDS_Solid>& out_solids)
 {
     TDF_Label definition_label = source_label;
@@ -2205,7 +2227,7 @@ static uint32_t append_step_assembly_node(
             for (int index = 1; index <= components.Length(); ++index) {
                 append_step_assembly_node(
                     components.Value(index), node_index, world_location, true,
-                    out_nodes, out_geometry_node_indices, out_solids);
+                    color_tool, out_nodes, out_geometry_node_indices, out_color_ids, out_rgb, out_solids);
             }
         }
         return node_index;
@@ -2218,8 +2240,13 @@ static uint32_t append_step_assembly_node(
     // while keeping every recovered solid associated with its source part node.
     TopoDS_Shape recovered = try_sew_orphan_faces(shape, nullptr);
     for (TopExp_Explorer explorer(recovered, TopAbs_SOLID); explorer.More(); explorer.Next()) {
-        out_solids.push_back(TopoDS::Solid(explorer.Current()));
+        const TopoDS_Solid solid = TopoDS::Solid(explorer.Current());
+        out_solids.push_back(solid);
         out_geometry_node_indices.push_back(node_index);
+        emit_xde_color(solid, color_tool, out_color_ids, out_rgb);
+        for (TopExp_Explorer face_explorer(solid, TopAbs_FACE); face_explorer.More(); face_explorer.Next()) {
+            emit_xde_color(face_explorer.Current(), color_tool, out_color_ids, out_rgb);
+        }
     }
     return node_index;
 }
@@ -2227,7 +2254,9 @@ static uint32_t append_step_assembly_node(
 std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_stream(
     RustReader& reader,
     rust::Vec<StepAssemblyNodeData>& out_nodes,
-    rust::Vec<uint32_t>& out_geometry_node_indices)
+    rust::Vec<uint32_t>& out_geometry_node_indices,
+    rust::Vec<uint64_t>& out_color_ids,
+    rust::Vec<float>& out_rgb)
 {
     STEPCAFControl_Reader step_reader;
     step_reader.SetNameMode(true);
@@ -2246,7 +2275,9 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_stream(
     }
 
     Handle(XCAFDoc_ShapeTool) shape_tool = XCAFDoc_DocumentTool::ShapeTool(document->Main());
+    Handle(XCAFDoc_ColorTool) color_tool = XCAFDoc_DocumentTool::ColorTool(document->Main());
     if (shape_tool.IsNull()) throw std::runtime_error("XDE document has no shape tool");
+    if (color_tool.IsNull()) throw std::runtime_error("XDE document has no color tool");
 
     TDF_LabelSequence free_shapes;
     shape_tool->GetFreeShapes(free_shapes);
@@ -2257,8 +2288,8 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_stream(
     const uint32_t no_parent = std::numeric_limits<uint32_t>::max();
     for (int index = 1; index <= free_shapes.Length(); ++index) {
         append_step_assembly_node(
-            free_shapes.Value(index), no_parent, identity, false,
-            out_nodes, out_geometry_node_indices, *solids);
+            free_shapes.Value(index), no_parent, identity, false, color_tool,
+            out_nodes, out_geometry_node_indices, out_color_ids, out_rgb, *solids);
     }
     return solids;
 }
