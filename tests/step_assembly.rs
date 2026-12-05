@@ -10,6 +10,10 @@ fn step_xde_preserves_nested_occurrences_and_geometry_ownership() {
 
     assert!(!data.nodes.is_empty(), "the XDE tree must contain nodes");
     assert!(!data.solids.is_empty(), "the assembly must contain BRep solids");
+    assert!(
+        data.solids.iter().all(|(_, solid)| solid.is_valid()),
+        "every imported assembly solid must pass OCCT B-Rep validation"
+    );
 
     // Every parent must precede its child and be an assembly.
     let mut max_depth = 0usize;
@@ -59,6 +63,10 @@ fn step_xde_keeps_color_metadata_for_colored_part_fixture() {
     let data = Solid::read_step_assembly(&mut bytes.as_slice())
         .expect("colored STEP XDE import should succeed");
     assert!(!data.solids.is_empty(), "colored part should produce geometry");
+    assert!(
+        data.solids.iter().all(|(_, solid)| solid.is_valid()),
+        "every imported colored solid must pass OCCT B-Rep validation"
+    );
     assert!(data.solids.iter().any(|(_, solid)| !solid.colormap().is_empty()),
         "XDE color styles should be attached to the returned solid topology");
 }

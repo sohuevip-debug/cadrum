@@ -174,11 +174,23 @@ pub(super) fn read_step_assembly<R: Read>(reader: &mut R) -> Result<StepAssembly
 		.zip(rgb.chunks_exact(3))
 		.map(|(id, color)| (id, Color { r: color[0], g: color[1], b: color[2] }))
 		.collect();
-	let solids = Solid::from_ffi(&raw_solids, &colormap, &[])
+	let imported_solids = Solid::from_ffi(&raw_solids, &colormap, &[]);
+	let mut solids = Vec::with_capacity(imported_solids.len());
+	for (geometry_index, (solid, node_index)) in imported_solids
 		.into_iter()
 		.zip(geometry_node_indices)
-		.map(|(solid, node_index)| (node_index as usize, solid))
-		.collect();
+		.enumerate()
+	{
+		if !solid.is_valid() {
+			return Err(Error::Io(std::io::Error::new(
+				std::io::ErrorKind::InvalidData,
+				format!(
+					"STEP XDE solid {geometry_index} attached to node {node_index} failed OCCT BRepCheck_Analyzer validation"
+				),
+			)));
+		}
+		solids.push((node_index as usize, solid));
+	}
 	Ok(StepAssemblyData { nodes, solids })
 }
 
