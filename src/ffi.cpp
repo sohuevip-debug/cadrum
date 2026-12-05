@@ -680,6 +680,10 @@ std::unique_ptr<TopoDS_Solid> transform_mirror(
 
 // ==================== Shape Queries ====================
 
+bool shape_is_valid(const TopoDS_Solid& shape) {
+    return BRepCheck_Analyzer(shape, true).IsValid();
+}
+
 double shape_volume(const TopoDS_Solid& shape) {
     GProp_GProps props;
     BRepGProp::VolumeProperties(shape, props);

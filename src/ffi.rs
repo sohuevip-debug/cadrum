@@ -99,6 +99,7 @@ mod ffi_bridge {
 		fn transform_mirror(shape: &TopoDS_Solid, ox: f64, oy: f64, oz: f64, nx: f64, ny: f64, nz: f64) -> Result<UniquePtr<TopoDS_Solid>>;
 
 		// ==================== Shape Queries ====================
+		fn shape_is_valid(shape: &TopoDS_Solid) -> bool;
 		fn shape_volume(shape: &TopoDS_Solid) -> f64;
 		fn shape_center_of_mass(shape: &TopoDS_Solid, x: &mut f64, y: &mut f64, z: &mut f64);
 		fn shape_inertia_tensor(shape: &TopoDS_Solid, m00: &mut f64, m01: &mut f64, m02: &mut f64, m10: &mut f64, m11: &mut f64, m12: &mut f64, m20: &mut f64, m21: &mut f64, m22: &mut f64);

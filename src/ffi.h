@@ -172,6 +172,7 @@ std::unique_ptr<TopoDS_Solid> transform_mirror(
 
 // ==================== Shape Queries ====================
 
+bool shape_is_valid(const TopoDS_Solid& shape);
 double shape_volume(const TopoDS_Solid& shape);
 void shape_center_of_mass(const TopoDS_Solid& shape,
     double& x, double& y, double& z);

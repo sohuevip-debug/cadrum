@@ -126,6 +126,11 @@ impl Solid {
 
 	// ==================== Color accessors ====================
 
+	/// Validate the complete OCCT B-Rep topology and geometry with BRepCheck_Analyzer.
+	pub fn is_valid(&self) -> bool {
+		ffi::shape_is_valid(&self.inner)
+	}
+
 	/// Read-only access to the per-face colormap.
 	pub fn colormap(&self) -> &std::collections::HashMap<u64, crate::common::color::Color> {
 		&self.colormap
