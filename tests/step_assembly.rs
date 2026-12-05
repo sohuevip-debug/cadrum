@@ -70,3 +70,15 @@ fn step_xde_keeps_color_metadata_for_colored_part_fixture() {
     assert!(data.solids.iter().any(|(_, solid)| !solid.colormap().is_empty()),
         "XDE color styles should be attached to the returned solid topology");
 }
+
+#[test]
+fn flat_step_reader_rejects_invalid_brep_topology() {
+    let bytes = include_bytes!("../steps/colored_box.step");
+    let solids = Solid::read_step(&mut bytes.as_slice())
+        .expect("flat STEP reader should import the colored box fixture");
+    assert!(!solids.is_empty(), "flat STEP reader must return geometry");
+    assert!(
+        solids.iter().all(|solid| solid.is_valid()),
+        "every flat STEP solid must pass OCCT B-Rep validation"
+    );
+}

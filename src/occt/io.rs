@@ -84,7 +84,16 @@ pub(super) fn read_step<R: Read>(reader: &mut R) -> Result<Vec<Solid>, Error> {
 	let mut rgb: Vec<f32> = Default::default();
 	let solids = ffi::read_step_color_stream(&mut rust_reader, &mut ids, &mut rgb).map_err(|e| Error::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("step: {}", e.what()))))?;
 	let colormap: std::collections::HashMap<u64, Color> = ids.into_iter().zip(rgb.chunks_exact(3)).map(|(id, c)| (id, Color { r: c[0], g: c[1], b: c[2] })).collect();
-	Ok(Solid::from_ffi(&solids, &colormap, &[]))
+	let imported = Solid::from_ffi(&solids, &colormap, &[]);
+	for (index, solid) in imported.iter().enumerate() {
+		if !solid.is_valid() {
+			return Err(Error::Io(std::io::Error::new(
+				std::io::ErrorKind::InvalidData,
+				format!("STEP solid {index} failed OCCT BRepCheck_Analyzer validation"),
+			)));
+		}
+	}
+	Ok(imported)
 }
 
 
