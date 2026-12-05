@@ -131,7 +131,7 @@ fn find_occt_whitelist(occt_root: &Path) -> Option<Vec<PathBuf>> {
 }
 
 /// OCCT toolkits to link against (OCCT 7.8+ / 8.x naming).
-const OCC_LIBS: &[&str] = &["TKernel", "TKMath", "TKBRep", "TKTopAlgo", "TKPrim", "TKBO", "TKBool", "TKShHealing", "TKMesh", "TKGeomBase", "TKGeomAlgo", "TKG3d", "TKG2d", "TKXSBase", "TKDE", "TKDECascade", "TKOffset", "TKFillet", "TKFeat", "TKDESTEP"];
+const OCC_LIBS: &[&str] = &["TKernel", "TKMath", "TKBRep", "TKTopAlgo", "TKPrim", "TKBO", "TKBool", "TKShHealing", "TKMesh", "TKGeomBase", "TKGeomAlgo", "TKG3d", "TKG2d", "TKXSBase", "TKDE", "TKDECascade", "TKOffset", "TKFillet", "TKFeat", "TKDESTEP", "TKXCAF", "TKCAF", "TKLCAF", "TKCDF", "TKVCAF", "TKService", "TKStd", "TKStdL", "TKBinL", "TKXmlL"];
 
 /// Apply target-conditional C++ compiler flags through `apply`, which forwards each flag
 /// to the concrete builder (`cc::Build::flag` for the wrapper, `cmake::Config::cxxflag` for
@@ -538,7 +538,6 @@ mod source {
 		let name = path.file_name()?.to_str()?;
 
 		match name {
-			"XCAFDoc_VisMaterial.cxx" => Some(stub_content(path, true)),
 			"XCAFPrs_Texture.cxx" => Some(stub_content(path, false)),
 
 			"Standard_StackTrace.cxx" => {
@@ -579,12 +578,6 @@ mod source {
 				}
 			}
 
-			// Drop the only TKXCAF symbol TKDESTEP's STEP path pulls in, so TKXCAF and its OCAF
-			// chain stay out of the link; cadrum never passes an XCAFDoc_VisMaterial.
-			"STEPConstruct_RenderingProperties.cxx" => {
-				let content = std::fs::read_to_string(path).ok()?;
-				Some(content.replace("Init(theMaterial->ConvertToCommonMaterial());", "// Init(theMaterial->ConvertToCommonMaterial());  // patched out by cadrum build.rs"))
-			}
 
 			_ => None,
 		}
