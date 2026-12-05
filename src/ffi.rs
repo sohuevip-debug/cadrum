@@ -66,7 +66,7 @@ mod ffi_bridge {
 
 		fn read_step_color_stream(reader: &mut RustReader, out_ids: &mut Vec<u64>, out_rgb: &mut Vec<f32>) -> Result<UniquePtr<CxxVector<TopoDS_Solid>>>;
 
-		fn read_step_assembly_stream(reader: &mut RustReader, out_nodes: &mut Vec<StepAssemblyNodeData>, out_geometry_node_indices: &mut Vec<u32>) -> Result<UniquePtr<CxxVector<TopoDS_Solid>>>;
+		fn read_step_assembly_stream(reader: &mut RustReader, out_nodes: &mut Vec<StepAssemblyNodeData>, out_geometry_node_indices: &mut Vec<u32>, out_color_ids: &mut Vec<u64>, out_rgb: &mut Vec<f32>) -> Result<UniquePtr<CxxVector<TopoDS_Solid>>>;
 
 		fn write_step_color_stream(shape: &CxxVector<TopoDS_Solid>, ids: &[u64], rgb: &[f32], writer: &mut RustWriter) -> Result<()>;
 
