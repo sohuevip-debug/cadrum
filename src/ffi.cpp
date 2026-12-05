@@ -2174,10 +2174,11 @@ static bool find_xde_color(
     const Handle(XCAFDoc_ColorTool)& color_tool,
     Quantity_Color& color)
 {
-    return color_tool->GetColor(shape, XCAFDoc_ColorSurf, color)
-        || color_tool->GetColor(shape, XCAFDoc_ColorGen, color)
-        || color_tool->GetInstanceColor(shape, XCAFDoc_ColorSurf, color)
-        || color_tool->GetInstanceColor(shape, XCAFDoc_ColorGen, color);
+    // An occurrence-level style overrides the referred part definition.
+    return color_tool->GetInstanceColor(shape, XCAFDoc_ColorSurf, color)
+        || color_tool->GetInstanceColor(shape, XCAFDoc_ColorGen, color)
+        || color_tool->GetColor(shape, XCAFDoc_ColorSurf, color)
+        || color_tool->GetColor(shape, XCAFDoc_ColorGen, color);
 }
 
 // Read the color from the placed source shape, but key it by the independent
