@@ -2169,19 +2169,30 @@ static std::string xde_label_name(const TDF_Label& label) {
     return std::string(utf8.data());
 }
 
-static void emit_xde_color(
+static bool find_xde_color(
     const TopoDS_Shape& shape,
+    const Handle(XCAFDoc_ColorTool)& color_tool,
+    Quantity_Color& color)
+{
+    return color_tool->GetColor(shape, XCAFDoc_ColorSurf, color)
+        || color_tool->GetColor(shape, XCAFDoc_ColorGen, color)
+        || color_tool->GetInstanceColor(shape, XCAFDoc_ColorSurf, color)
+        || color_tool->GetInstanceColor(shape, XCAFDoc_ColorGen, color);
+}
+
+// Read the color from the placed source shape, but key it by the independent
+// copied instance shape. Reused XDE definitions can have different placements
+// (and instance colors), so a shared definition TShape must never be the key.
+static void emit_xde_color(
+    const TopoDS_Shape& source_shape,
+    const TopoDS_Shape& instance_shape,
     const Handle(XCAFDoc_ColorTool)& color_tool,
     rust::Vec<uint64_t>& out_color_ids,
     rust::Vec<float>& out_rgb)
 {
     Quantity_Color color;
-    bool found = color_tool->GetColor(shape, XCAFDoc_ColorSurf, color)
-        || color_tool->GetColor(shape, XCAFDoc_ColorGen, color);
-    if (!found) found = color_tool->GetInstanceColor(shape, XCAFDoc_ColorSurf, color)
-        || color_tool->GetInstanceColor(shape, XCAFDoc_ColorGen, color);
-    if (!found) return;
-    out_color_ids.push_back(reinterpret_cast<uint64_t>(shape.TShape().get()));
+    if (!find_xde_color(source_shape, color_tool, color)) return;
+    out_color_ids.push_back(reinterpret_cast<uint64_t>(instance_shape.TShape().get()));
     out_rgb.push_back(static_cast<float>(color.Red()));
     out_rgb.push_back(static_cast<float>(color.Green()));
     out_rgb.push_back(static_cast<float>(color.Blue()));
@@ -2240,12 +2251,38 @@ static uint32_t append_step_assembly_node(
     // while keeping every recovered solid associated with its source part node.
     TopoDS_Shape recovered = try_sew_orphan_faces(shape, nullptr);
     for (TopExp_Explorer explorer(recovered, TopAbs_SOLID); explorer.More(); explorer.Next()) {
-        const TopoDS_Solid solid = TopoDS::Solid(explorer.Current());
-        out_solids.push_back(solid);
+        const TopoDS_Solid source_solid = TopoDS::Solid(explorer.Current());
+
+        // A component occurrence is a distinct model instance even when it
+        // references the same XDE definition. Copy after placement so every
+        // occurrence receives unique solid/face TShape identities while
+        // retaining its world location.
+        BRepBuilderAPI_Copy copier(source_solid, true, false);
+        const TopoDS_Shape copied_shape = copier.Shape();
+        if (copied_shape.IsNull() || copied_shape.ShapeType() != TopAbs_SOLID) {
+            throw std::runtime_error("could not create an independent STEP component instance");
+        }
+        const TopoDS_Solid instance_solid = TopoDS::Solid(copied_shape);
+        out_solids.push_back(instance_solid);
         out_geometry_node_indices.push_back(node_index);
-        emit_xde_color(solid, color_tool, out_color_ids, out_rgb);
-        for (TopExp_Explorer face_explorer(solid, TopAbs_FACE); face_explorer.More(); face_explorer.Next()) {
-            emit_xde_color(face_explorer.Current(), color_tool, out_color_ids, out_rgb);
+
+        // Resolve colors against the placed source occurrence (so instance
+        // overrides remain visible), then attach them to the copied topology.
+        emit_xde_color(source_solid, instance_solid, color_tool, out_color_ids, out_rgb);
+        std::vector<TopoDS_Face> source_faces;
+        std::vector<TopoDS_Face> instance_faces;
+        for (TopExp_Explorer face_explorer(source_solid, TopAbs_FACE); face_explorer.More(); face_explorer.Next()) {
+            source_faces.push_back(TopoDS::Face(face_explorer.Current()));
+        }
+        for (TopExp_Explorer face_explorer(instance_solid, TopAbs_FACE); face_explorer.More(); face_explorer.Next()) {
+            instance_faces.push_back(TopoDS::Face(face_explorer.Current()));
+        }
+        if (source_faces.size() != instance_faces.size()) {
+            throw std::runtime_error("STEP component copy changed face topology ordering");
+        }
+        for (size_t face_index = 0; face_index < source_faces.size(); ++face_index) {
+            emit_xde_color(source_faces[face_index], instance_faces[face_index],
+                color_tool, out_color_ids, out_rgb);
         }
     }
     return node_index;
