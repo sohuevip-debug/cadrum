@@ -21,6 +21,13 @@ fn release_name() -> String {
 }
 
 fn main() {
+	// OCCT Font_FontMgr calls the Windows registry API. Emit this native system
+	// library from the crate that owns the OCCT static link so every downstream
+	// binary and test harness inherits it through Cargo link metadata.
+	if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+		println!("cargo:rustc-link-lib=Advapi32");
+	}
+
 	println!("cargo:rerun-if-env-changed=OCCT_ROOT");
 	println!("cargo:rerun-if-env-changed=CADRUM_PREBUILT_URL");
 	println!("cargo:rerun-if-env-changed=CADRUM_BUNDLE_RUNTIME");
