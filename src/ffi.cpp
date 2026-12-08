@@ -2162,6 +2162,12 @@ private:
 
 static std::unique_ptr<std::vector<TopoDS_Shell>> shells_of(const TopoDS_Shape& shape) {
     auto out = std::make_unique<std::vector<TopoDS_Shell>>();
+    // TopExp_Explorer enumerates sub-shapes; explicitly retain the root when
+    // the BREP document itself is a shell.
+    if (shape.ShapeType() == TopAbs_SHELL) {
+        out->push_back(TopoDS::Shell(shape));
+        return out;
+    }
     for (TopExp_Explorer ex(shape, TopAbs_SHELL); ex.More(); ex.Next()) {
         out->push_back(TopoDS::Shell(ex.Current()));
     }
