@@ -7,3 +7,5 @@ mod io;
 pub mod solid;
 pub mod shell;
 pub mod wire;
+pub mod vertex;
+pub mod topology;

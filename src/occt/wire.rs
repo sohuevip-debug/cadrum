@@ -41,17 +41,3 @@ impl std::fmt::Debug for Wire {
         write!(f, "Wire({}, edges={}, valid={})", self.id(), self.iter_edge().count(), self.is_valid())
     }
 }
-
-/// Read exact 3D positions of unique topological vertices as xyz triples.
-/// This reads BREP vertices directly; it does not derive points from tessellation.
-pub fn read_brep_vertices<R: std::io::Read>(reader: &mut R) -> Result<Vec<glam::DVec3>, Error> {
-    let mut bytes = Vec::new();
-    std::io::Read::read_to_end(reader, &mut bytes)?;
-    let points = ffi::read_brep_vertex_points(&bytes).map_err(|e| Error::Io(
-        std::io::Error::new(std::io::ErrorKind::InvalidData, format!("brep vertices: {}", e.what()))
-    ))?;
-    if points.len() % 3 != 0 {
-        return Err(Error::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, "BREP vertex buffer is not xyz-aligned")));
-    }
-    Ok(points.chunks_exact(3).map(|p| glam::DVec3::new(p[0], p[1], p[2])).collect())
-}

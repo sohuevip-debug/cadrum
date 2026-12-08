@@ -48,6 +48,7 @@ mod ffi_bridge {
 		fn read_brep_edge_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Edge>>>;
 		fn read_brep_wire_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Wire>>>;
 		fn read_brep_vertex_points(data: &[u8]) -> Result<Vec<f64>>;
+		fn read_brep_vertex_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Vertex>>>;
 		fn write_brep_stream(shape: &CxxVector<TopoDS_Solid>, writer: &mut RustWriter) -> Result<()>;
 		fn write_brep_shell_stream(shells: &CxxVector<TopoDS_Shell>, writer: &mut RustWriter) -> Result<()>;
 
@@ -166,6 +167,9 @@ mod ffi_bridge {
 		fn wire_is_valid(wire: &TopoDS_Wire) -> bool;
 		fn wire_edges(wire: &TopoDS_Wire) -> UniquePtr<CxxVector<TopoDS_Edge>>;
 		fn clone_wire_handle(wire: &TopoDS_Wire) -> UniquePtr<TopoDS_Wire>;
+		fn vertex_tshape_id(vertex: &TopoDS_Vertex) -> u64;
+		fn vertex_point(vertex: &TopoDS_Vertex, x: &mut f64, y: &mut f64, z: &mut f64);
+		fn clone_vertex_handle(vertex: &TopoDS_Vertex) -> UniquePtr<TopoDS_Vertex>;
 		fn shell_is_valid(shell: &TopoDS_Shell) -> bool;
 		fn shell_faces(shell: &TopoDS_Shell) -> UniquePtr<CxxVector<TopoDS_Face>>;
 		fn clone_shell_handle(shell: &TopoDS_Shell) -> UniquePtr<TopoDS_Shell>;
@@ -243,4 +247,5 @@ unsafe impl Send for TopoDS_Solid {}
 unsafe impl Send for TopoDS_Face {}
 unsafe impl Send for TopoDS_Shell {}
 unsafe impl Send for TopoDS_Wire {}
+unsafe impl Send for TopoDS_Vertex {}
 unsafe impl Send for TopoDS_Edge {}

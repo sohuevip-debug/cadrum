@@ -980,6 +980,14 @@ std::unique_ptr<std::vector<TopoDS_Edge>> wire_edges(const TopoDS_Wire& wire) {
     return out;
 }
 std::unique_ptr<TopoDS_Wire> clone_wire_handle(const TopoDS_Wire& wire) { return std::make_unique<TopoDS_Wire>(wire); }
+uint64_t vertex_tshape_id(const TopoDS_Vertex& vertex) { return reinterpret_cast<uint64_t>(vertex.TShape().get()); }
+void vertex_point(const TopoDS_Vertex& vertex, double& x, double& y, double& z) {
+    const gp_Pnt p = BRep_Tool::Pnt(vertex);
+    x = p.X(); y = p.Y(); z = p.Z();
+}
+std::unique_ptr<TopoDS_Vertex> clone_vertex_handle(const TopoDS_Vertex& vertex) {
+    return std::make_unique<TopoDS_Vertex>(vertex);
+}
 
 
 uint64_t face_tshape_id(const TopoDS_Face& face) {
@@ -2267,6 +2275,17 @@ std::unique_ptr<std::vector<TopoDS_Wire>> read_brep_wire_stream(rust::Slice<cons
     if (out->empty()) throw std::runtime_error("BREP contains no wires");
     return out;
 }
+std::unique_ptr<std::vector<TopoDS_Vertex>> read_brep_vertex_stream(rust::Slice<const uint8_t> data) {
+    const TopoDS_Shape shape = read_brep_shape_for_topology(data);
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> mapped;
+    map_topology_with_root(shape, TopAbs_VERTEX, mapped);
+    auto out = std::make_unique<std::vector<TopoDS_Vertex>>();
+    out->reserve(mapped.Extent());
+    for (int i = 1; i <= mapped.Extent(); ++i) out->push_back(TopoDS::Vertex(mapped(i)));
+    if (out->empty()) throw std::runtime_error("BREP contains no vertices");
+    return out;
+}
+
 rust::Vec<double> read_brep_vertex_points(rust::Slice<const uint8_t> data) {
     const TopoDS_Shape shape = read_brep_shape_for_topology(data);
     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> mapped;

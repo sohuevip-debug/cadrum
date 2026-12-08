@@ -7,7 +7,7 @@
 //! - faces built this way sew into a solid
 //! - an empty range and an invalid surface are `Error::Validation`
 
-use cadrum::{Edge, Error, Face, Shell, Solid, Surface, SurfaceKind, Wire};
+use cadrum::{Edge, Error, Face, Shell, Solid, Surface, SurfaceKind, Vertex, Wire};
 use glam::DVec3;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2, TAU};
 
@@ -253,6 +253,8 @@ fn brep_subshape_readers_recover_faces_wires_edges_and_vertices() {
     assert_eq!(wires[0].iter_edge().count(), 4);
 
     let mut input = std::io::Cursor::new(bytes);
-    let vertices = cadrum::occt::wire::read_brep_vertices(&mut input).unwrap();
+    let vertices = Vertex::read_brep(&mut input).unwrap();
     assert_eq!(vertices.len(), 4);
+    assert_eq!(vertices.iter().map(|v| v.id()).collect::<std::collections::HashSet<_>>().len(), 4);
+    assert!(vertices.iter().any(|v| v.point().distance(glam::DVec3::ZERO) < 1.0e-8));
 }
