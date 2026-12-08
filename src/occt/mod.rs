@@ -5,3 +5,4 @@ pub mod face;
 mod ffi;
 mod io;
 pub mod solid;
+pub mod shell;

@@ -36,6 +36,7 @@ mod ffi_bridge {
 		type TopoDS_Face;
 		type TopoDS_Edge;
 		type TopoDS_Wire;
+		type TopoDS_Shell;
 
 		// ==================== Shape I/O (streambuf callback) ====================
 
@@ -152,6 +153,11 @@ mod ffi_bridge {
 		fn make_pipe_shell(profile: &CxxVector<TopoDS_Wire>, spine_wires: &CxxVector<TopoDS_Wire>, orient: u32, ux: f64, uy: f64, uz: f64, aux_spine: &CxxVector<TopoDS_Wire>) -> Result<UniquePtr<TopoDS_Solid>>;
 		fn make_loft(wires: &CxxVector<TopoDS_Wire>, ruled: bool) -> Result<UniquePtr<TopoDS_Solid>>;
 		fn make_sewn_solid(faces: &CxxVector<TopoDS_Face>, tolerance: f64) -> Result<UniquePtr<TopoDS_Solid>>;
+		fn make_sewn_shell(faces: &CxxVector<TopoDS_Face>, tolerance: f64) -> Result<UniquePtr<TopoDS_Shell>>;
+		fn shell_tshape_id(shell: &TopoDS_Shell) -> u64;
+		fn shell_is_valid(shell: &TopoDS_Shell) -> bool;
+		fn shell_faces(shell: &TopoDS_Shell) -> UniquePtr<CxxVector<TopoDS_Face>>;
+		fn clone_shell_handle(shell: &TopoDS_Shell) -> UniquePtr<TopoDS_Shell>;
 		fn make_offset(shape: &TopoDS_Solid, faces: &CxxVector<TopoDS_Face>, offset: f64, tolerance: f64, out_history: &mut Vec<u64>) -> Result<UniquePtr<TopoDS_Solid>>;
 		fn make_bspline_solid(coords: &[f64], nu: u32, nv: u32, u_periodic: bool, v_periodic: bool) -> Result<UniquePtr<TopoDS_Solid>>;
 

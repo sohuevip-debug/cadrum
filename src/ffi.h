@@ -8,6 +8,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Wire.hxx>
+#include <TopoDS_Shell.hxx>
 
 
 namespace cadrum {
@@ -18,6 +19,7 @@ using TopoDS_Solid = ::TopoDS_Solid;
 using TopoDS_Face = ::TopoDS_Face;
 using TopoDS_Edge = ::TopoDS_Edge;
 using TopoDS_Wire = ::TopoDS_Wire;
+using TopoDS_Shell = ::TopoDS_Shell;
 
 // Forward-declare the Rust opaque types (defined by cxx in ffi.rs.h)
 struct RustReader;
@@ -390,6 +392,9 @@ std::unique_ptr<TopoDS_Solid> make_loft(
 // faces, or multiple disconnected shells all throw. The solid is
 // oriented with BRepLib::OrientClosedSolid so the enclosed volume is
 // positive regardless of input face orientation.
+std::unique_ptr<TopoDS_Shell> make_sewn_shell(
+    const std::vector<TopoDS_Face>& faces, double tolerance);
+
 std::unique_ptr<TopoDS_Solid> make_sewn_solid(
     const std::vector<TopoDS_Face>& faces,
     double tolerance);
@@ -419,6 +424,10 @@ std::unique_ptr<TopoDS_Solid> make_bspline_solid(
 // Both helpers return the underlying TopoDS_TShape* address as a u64 — used
 // to track face/solid/edge identity across boolean ops, color maps, and BREP I/O.
 uint64_t face_tshape_id(const TopoDS_Face& face);
+uint64_t shell_tshape_id(const TopoDS_Shell& shell);
+bool shell_is_valid(const TopoDS_Shell& shell);
+std::unique_ptr<std::vector<TopoDS_Face>> shell_faces(const TopoDS_Shell& shell);
+std::unique_ptr<TopoDS_Shell> clone_shell_handle(const TopoDS_Shell& shell);
 uint64_t solid_tshape_id(const TopoDS_Solid& shape);
 uint64_t edge_tshape_id(const TopoDS_Edge& edge);
 

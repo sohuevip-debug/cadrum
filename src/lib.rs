@@ -5,7 +5,7 @@ pub(crate) use traits::*;
 #[cfg(not(feature = "pure"))]
 pub mod occt;
 #[cfg(not(feature = "pure"))]
-pub use occt::{edge::Edge, face::Face, solid::{Solid, StepAssemblyData, StepAssemblyNode}};
+pub use occt::{edge::Edge, face::Face, shell::Shell, solid::{Solid, StepAssemblyData, StepAssemblyNode}};
 // wasm32: no-op WASI/`env` import shims, kept alive by the consumer calling `wasi_stub_anchor`.
 #[cfg(target_arch = "wasm32")]
 mod wasi_stub;

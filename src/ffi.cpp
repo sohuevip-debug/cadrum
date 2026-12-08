@@ -947,6 +947,21 @@ std::unique_ptr<TopoDS_Face> clone_face_handle(const TopoDS_Face& face) {
 
 // ==================== Face Methods ====================
 
+uint64_t shell_tshape_id(const TopoDS_Shell& shell) {
+    return reinterpret_cast<uint64_t>(shell.TShape().get());
+}
+bool shell_is_valid(const TopoDS_Shell& shell) {
+    return !shell.IsNull() && BRepCheck_Analyzer(shell).IsValid();
+}
+std::unique_ptr<std::vector<TopoDS_Face>> shell_faces(const TopoDS_Shell& shell) {
+    auto out = std::make_unique<std::vector<TopoDS_Face>>();
+    for (TopExp_Explorer ex(shell, TopAbs_FACE); ex.More(); ex.Next()) out->push_back(TopoDS::Face(ex.Current()));
+    return out;
+}
+std::unique_ptr<TopoDS_Shell> clone_shell_handle(const TopoDS_Shell& shell) {
+    return std::make_unique<TopoDS_Shell>(shell);
+}
+
 uint64_t face_tshape_id(const TopoDS_Face& face) {
     return reinterpret_cast<uint64_t>(face.TShape().get());
 }
@@ -1897,6 +1912,34 @@ std::unique_ptr<TopoDS_Solid> make_loft(
 // gaps (open shell), leftover free faces, or multiple disconnected shells
 // all return nullptr. The solid is oriented with BRepLib::OrientClosedSolid
 // so the enclosed volume is positive regardless of input face orientation.
+// Sew faces into one shell without requiring it to be closed. Free boundary
+// edges are retained; disconnected shells and stray faces are rejected.
+std::unique_ptr<TopoDS_Shell> make_sewn_shell(
+    const std::vector<TopoDS_Face>& faces, double tolerance)
+{
+    if (faces.empty()) throw std::runtime_error("no faces");
+    if (!std::isfinite(tolerance) || tolerance <= 0.0) throw std::runtime_error("sewing tolerance must be positive and finite");
+    BRepBuilderAPI_Sewing sewing(tolerance);
+    for (const auto& face : faces) sewing.Add(face);
+    sewing.Perform();
+    const TopoDS_Shape& sewn = sewing.SewedShape();
+    if (sewn.IsNull()) throw std::runtime_error("BRepBuilderAPI_Sewing produced no shape");
+    TopoDS_Shell result;
+    int shell_count = 0;
+    for (TopExp_Explorer ex(sewn, TopAbs_SHELL); ex.More(); ex.Next()) {
+        result = TopoDS::Shell(ex.Current());
+        ++shell_count;
+    }
+    if (shell_count != 1) throw std::runtime_error("sewing must produce exactly one shell");
+    int face_count = 0;
+    for (TopExp_Explorer ex(sewn, TopAbs_FACE); ex.More(); ex.Next()) ++face_count;
+    int shell_face_count = 0;
+    for (TopExp_Explorer ex(result, TopAbs_FACE); ex.More(); ex.Next()) ++shell_face_count;
+    if (face_count != shell_face_count) throw std::runtime_error("sewing produced stray faces outside the shell");
+    if (!BRepCheck_Analyzer(result).IsValid()) throw std::runtime_error("sewn shell failed BRepCheck_Analyzer");
+    return std::make_unique<TopoDS_Shell>(result);
+}
+
 std::unique_ptr<TopoDS_Solid> make_sewn_solid(
     const std::vector<TopoDS_Face>& faces,
     double tolerance)
