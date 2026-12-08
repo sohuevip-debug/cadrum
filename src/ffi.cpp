@@ -1010,15 +1010,18 @@ rust::Vec<PCurveData> face_edge_pcurves(const TopoDS_Face& face, const TopoDS_Ed
     TopLoc_Location location;
     Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
     if (surface.IsNull()) return out;
-    // An edge may have two p-curves on the same face when it is a seam.
-    // OCCT ranks these representations from 1; a non-seam edge normally has one.
-    for (int index = 1; index <= 2; ++index) {
+    // CurveOnSurface ranks every representation stored on the edge, not only
+    // those on this face. Scan the rank list and retain only this face surface
+    // and placement; this also preserves both p-curves of a seam edge.
+    for (int index = 1; index <= 128; ++index) {
         Handle(Geom2d_Curve) curve;
         Handle(Geom_Surface) curve_surface;
         TopLoc_Location curve_location;
         Standard_Real first = 0.0, last = 0.0;
         BRep_Tool::CurveOnSurface(edge, curve, curve_surface, curve_location, first, last, index);
+        if (curve.IsNull() && curve_surface.IsNull()) break;
         if (curve.IsNull() || curve_surface.IsNull()) continue;
+        if (curve_surface != surface || curve_location != location) continue;
         PCurveData data;
         data.index = static_cast<uint32_t>(index);
         data.first = first;
