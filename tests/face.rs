@@ -271,11 +271,18 @@ fn brep_subshape_readers_recover_faces_wires_edges_and_vertices() {
     assert!(wires[0].is_valid());
     assert_eq!(wires[0].iter_edge().count(), 4);
 
+    let mut edge_input = std::io::Cursor::new(bytes.clone());
+    let edges = Edge::read_brep(&mut edge_input).unwrap();
     let mut input = std::io::Cursor::new(bytes);
     let vertices = Vertex::read_brep(&mut input).unwrap();
     assert_eq!(vertices.len(), 4);
     assert_eq!(vertices.iter().map(|v| v.id()).collect::<std::collections::HashSet<_>>().len(), 4);
     assert!(vertices.iter().any(|v| v.point().distance(glam::DVec3::ZERO) < 1.0e-8));
+    for vertex in &vertices {
+        assert!(vertex.tolerance().is_finite() && vertex.tolerance() > 0.0);
+        assert!(edges.iter().filter_map(|edge| vertex.parameter_on_edge(edge)).any(|p| p.is_finite()),
+            "each vertex must retain a parameter on at least one incident edge");
+    }
 }
 
 
