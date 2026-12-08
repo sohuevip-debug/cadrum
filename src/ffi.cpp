@@ -1578,6 +1578,14 @@ void face_vec_push(std::vector<TopoDS_Face>& v, const TopoDS_Face& f) {
     v.push_back(f);
 }
 
+std::unique_ptr<std::vector<TopoDS_Shell>> shell_vec_new() {
+    return std::make_unique<std::vector<TopoDS_Shell>>();
+}
+
+void shell_vec_push(std::vector<TopoDS_Shell>& v, const TopoDS_Shell& shell) {
+    v.push_back(shell);
+}
+
 std::unique_ptr<std::vector<TopoDS_Solid>> shape_vec_new() {
     return std::make_unique<std::vector<TopoDS_Solid>>();
 }
