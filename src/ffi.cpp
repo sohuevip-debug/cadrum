@@ -2160,6 +2160,32 @@ private:
 
 
 
+static std::unique_ptr<std::vector<TopoDS_Shell>> shells_of(const TopoDS_Shape& shape) {
+    auto out = std::make_unique<std::vector<TopoDS_Shell>>();
+    for (TopExp_Explorer ex(shape, TopAbs_SHELL); ex.More(); ex.Next()) {
+        out->push_back(TopoDS::Shell(ex.Current()));
+    }
+    return out;
+}
+
+std::unique_ptr<std::vector<TopoDS_Shell>> read_brep_shell_stream(
+    rust::Slice<const uint8_t> data)
+{
+    // BinTools::Read seeks backwards to resolve shared sub-shapes.
+    std::istringstream iss(
+        std::string(reinterpret_cast<const char*>(data.data()), data.size()));
+    TopoDS_Shape shape;
+    try {
+        BinTools::Read(shape, iss);
+    } catch (const Standard_Failure& f) {
+        throw std::runtime_error(std::string("BinTools::Read failed: ") + f.what());
+    }
+    if (shape.IsNull()) throw std::runtime_error("BinTools::Read produced no shape");
+    auto shells = shells_of(shape);
+    if (shells->empty()) throw std::runtime_error("BREP contains no shells");
+    return shells;
+}
+
 std::unique_ptr<std::vector<TopoDS_Solid>> read_brep_stream(
     rust::Slice<const uint8_t> data, size_t& out_consumed)
 {

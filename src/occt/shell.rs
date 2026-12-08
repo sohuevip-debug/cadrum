@@ -8,6 +8,20 @@ pub struct Shell {
 }
 
 impl Shell {
+    /// Read all shell sub-shapes from a BinTools BREP payload, retaining open
+    /// shells instead of silently dropping them as the legacy solid-only reader does.
+    pub fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Vec<Self>, Error> {
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(reader, &mut bytes)?;
+        let raw = ffi::read_brep_shell_stream(&bytes).map_err(|e| Error::Io(
+            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("brep shells: {}", e.what()))
+        ))?;
+        Ok(raw.iter().map(|shell| Self {
+            inner: ffi::clone_shell_handle(shell),
+            faces: std::sync::OnceLock::new(),
+        }).collect())
+    }
+
     /// Sew connected faces into one shell, preserving shared OCCT topology.
     /// Open boundaries are allowed; disconnected shells and stray faces are not.
     pub fn sew<'a>(faces: impl IntoIterator<Item = &'a Face>, tolerance: f64) -> Result<Self, Error> {

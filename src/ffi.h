@@ -35,6 +35,9 @@ struct StepAssemblyNodeData;
 // begins. Written ONLY on success; a throw leaves it untouched.
 std::unique_ptr<std::vector<TopoDS_Solid>> read_brep_stream(
     rust::Slice<const uint8_t> data, size_t& out_consumed);
+// Recover open and closed shells without coercing them into solids.
+std::unique_ptr<std::vector<TopoDS_Shell>> read_brep_shell_stream(
+    rust::Slice<const uint8_t> data);
 void write_brep_stream(const std::vector<TopoDS_Solid>& solids, RustWriter& writer);
 
 // ==================== Shape Constructors ====================

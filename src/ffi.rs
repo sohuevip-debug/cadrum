@@ -42,6 +42,7 @@ mod ffi_bridge {
 
 		// `out_consumed` = payload length, where the color trailer begins; written only when the result is non-null.
 		fn read_brep_stream(data: &[u8], out_consumed: &mut usize) -> Result<UniquePtr<CxxVector<TopoDS_Solid>>>;
+		fn read_brep_shell_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Shell>>>;
 		fn write_brep_stream(shape: &CxxVector<TopoDS_Solid>, writer: &mut RustWriter) -> Result<()>;
 
 		// ==================== Shape Constructors ====================
@@ -228,4 +229,5 @@ pub fn rust_writer_write(writer: &mut RustWriter, buf: &[u8]) -> usize {
 // SAFETY: `UniquePtr` owns exclusively, so moving a value to another thread is sound. `Sync` is deliberately absent: OCC's Handle reference counts are non-atomic.
 unsafe impl Send for TopoDS_Solid {}
 unsafe impl Send for TopoDS_Face {}
+unsafe impl Send for TopoDS_Shell {}
 unsafe impl Send for TopoDS_Edge {}
