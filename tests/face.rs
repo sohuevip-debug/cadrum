@@ -363,4 +363,11 @@ fn face_edge_pcurve_sampling_returns_uv_geometry() {
     assert!(curve.points.iter().all(|p| p.is_finite()));
     assert!((curve.points.first().unwrap() - curve.points.last().unwrap()).length() < 1e-6,
         "closed circular boundary should close in UV space");
+
+    let seam = face.iter_edge().find(|edge| edge.is_seam_on(&face))
+        .expect("a full cylindrical band has a seam edge");
+    let seam_curves = face.pcurves_for_edge(seam, 17).unwrap();
+    assert_eq!(seam_curves.len(), 2, "a seam edge must retain both p-curves");
+    assert!(seam_curves.iter().all(|curve| curve.points.len() == 17));
+    assert!(seam_curves.iter().all(|curve| curve.points.iter().all(|p| p.is_finite())));
 }
