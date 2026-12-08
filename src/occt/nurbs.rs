@@ -77,17 +77,42 @@ pub struct NurbsSurfaceData {
 /// This is intentionally a sampled view, not an exact analytic/NURBS basis.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PCurveData {
+    /// OCCT representation rank on the edge (seam curves have separate ranks).
     pub index: u32,
+    /// Original edge parameter range for this p-curve.
     pub first: f64,
     pub last: f64,
     pub reversed: bool,
+    /// Optional visualization/inspection samples in surface UV coordinates.
     pub points: Vec<glam::DVec2>,
+    /// Whether an exact B-spline basis was recovered or exactly converted.
+    pub nurbs_found: bool,
+    pub rational: bool,
+    pub periodic: bool,
+    pub degree: u32,
+    /// Parameter range of the returned NURBS basis; may differ from edge range
+    /// when OCCT exactly converts an analytic bounded curve.
+    pub basis_first: f64,
+    pub basis_last: f64,
+    /// 2D poles stored as (u, v) pairs.
+    pub control_points: Vec<glam::DVec2>,
+    pub weights: Vec<f64>,
+    pub knots: Vec<f64>,
+    pub multiplicities: Vec<i32>,
 }
 
 impl From<ffi::PCurveData> for PCurveData {
     fn from(raw: ffi::PCurveData) -> Self {
         let points = raw.uv.chunks_exact(2).map(|p| glam::DVec2::new(p[0], p[1])).collect();
-        Self { index: raw.index, first: raw.first, last: raw.last, reversed: raw.reversed, points }
+        let control_points = raw.poles.chunks_exact(2)
+            .map(|p| glam::DVec2::new(p[0], p[1])).collect();
+        Self {
+            index: raw.index, first: raw.first, last: raw.last, reversed: raw.reversed, points,
+            nurbs_found: raw.nurbs_found, rational: raw.rational, periodic: raw.periodic,
+            degree: raw.degree, basis_first: raw.basis_first, basis_last: raw.basis_last,
+            control_points, weights: raw.weights, knots: raw.knots,
+            multiplicities: raw.multiplicities,
+        }
     }
 }
 

@@ -41,6 +41,9 @@
 #include <Geom_ToroidalSurface.hxx>
 #include <Geom2d_Line.hxx>
 #include <Geom2d_Curve.hxx>
+#include <Geom2d_BSplineCurve.hxx>
+#include <Geom2d_TrimmedCurve.hxx>
+#include <Geom2dConvert.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 
 // --- BRep builders (faces / wires / edges / solid primitives) ---
@@ -1033,6 +1036,41 @@ rust::Vec<PCurveData> face_edge_pcurves(const TopoDS_Face& face, const TopoDS_Ed
             const gp_Pnt2d point = curve->Value(first + (last - first) * alpha);
             data.uv.push_back(point.X());
             data.uv.push_back(point.Y());
+        }
+
+        // Preserve an exact 2D NURBS basis as well as the optional samples.
+        // Existing BSplines retain their original parameterization. Bounded
+        // analytic curves are converted by OCCT's exact conic/line conversion;
+        // the resulting basis range is stored separately from the edge range.
+        Handle(Geom2d_BSplineCurve) spline =
+            Handle(Geom2d_BSplineCurve)::DownCast(curve);
+        if (spline.IsNull()) {
+            try {
+                Handle(Geom2d_TrimmedCurve) bounded =
+                    new Geom2d_TrimmedCurve(curve, first, last);
+                spline = Geom2dConvert::CurveToBSplineCurve(bounded);
+            } catch (const Standard_Failure&) {
+                spline.Nullify();
+            }
+        }
+        if (!spline.IsNull()) {
+            data.nurbs_found = true;
+            data.rational = spline->IsRational();
+            data.periodic = spline->IsPeriodic();
+            data.degree = static_cast<uint32_t>(spline->Degree());
+            data.basis_first = spline->FirstParameter();
+            data.basis_last = spline->LastParameter();
+            data.poles.reserve(static_cast<size_t>(spline->NbPoles()) * 2);
+            for (int pole = 1; pole <= spline->NbPoles(); ++pole) {
+                const gp_Pnt2d& point = spline->Pole(pole);
+                data.poles.push_back(point.X());
+                data.poles.push_back(point.Y());
+                if (data.rational) data.weights.push_back(spline->Weight(pole));
+            }
+            for (int knot = 1; knot <= spline->NbKnots(); ++knot) {
+                data.knots.push_back(spline->Knot(knot));
+                data.multiplicities.push_back(spline->Multiplicity(knot));
+            }
         }
         out.push_back(std::move(data));
     }

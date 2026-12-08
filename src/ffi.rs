@@ -33,6 +33,16 @@ mod ffi_bridge {
 		last: f64,
 		reversed: bool,
 		uv: Vec<f64>,
+		nurbs_found: bool,
+		rational: bool,
+		periodic: bool,
+		degree: u32,
+		basis_first: f64,
+		basis_last: f64,
+		poles: Vec<f64>,
+		weights: Vec<f64>,
+		knots: Vec<f64>,
+		multiplicities: Vec<i32>,
 	}
 
 	struct NurbsSurfaceData {
