@@ -7,7 +7,7 @@
 //! - faces built this way sew into a solid
 //! - an empty range and an invalid surface are `Error::Validation`
 
-use cadrum::{Edge, Error, Face, Solid, Surface, SurfaceKind};
+use cadrum::{Edge, Error, Face, Shell, Solid, Surface, SurfaceKind};
 use glam::DVec3;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2, TAU};
 
@@ -208,4 +208,22 @@ fn open_faces_can_be_sewn_into_a_valid_shell() {
     assert_ne!(shell.id(), 0);
     let cloned = shell.clone();
     assert_eq!(cloned.iter_face().count(), 1);
+}
+
+
+#[test]
+fn open_shell_brep_round_trip_retains_exact_topology() {
+    let surface = at_origin(SurfaceKind::Plane);
+    let face = Face::face(&surface, &rectangle(&surface, 2.0, 1.0)).unwrap();
+    let shell = Shell::sew([&face], 1.0e-7).unwrap();
+
+    let mut bytes = Vec::new();
+    Shell::write_brep([&shell], &mut bytes).unwrap();
+    let mut cursor = std::io::Cursor::new(bytes);
+    let restored = Shell::read_brep(&mut cursor).unwrap();
+
+    assert_eq!(restored.len(), 1);
+    assert!(restored[0].is_valid());
+    assert_eq!(restored[0].iter_face().count(), 1);
+    assert_eq!(restored[0].iter_face().next().unwrap().iter_edge().count(), 4);
 }
