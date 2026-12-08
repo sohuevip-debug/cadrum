@@ -347,3 +347,20 @@ fn generic_root_round_trip_handles_solid_and_shell_roots() {
     assert_eq!(restored_shells.len(), 1);
     assert!(restored_shells[0].is_valid());
 }
+
+#[test]
+fn face_edge_pcurve_sampling_returns_uv_geometry() {
+    let radius = 2.0;
+    let surface = at_origin(SurfaceKind::Cylinder { radius });
+    let lower = ring(radius, 0.0, true);
+    let upper = ring(radius, 3.0, false);
+    let face = Face::face(&surface, [&lower, &upper]).unwrap();
+    let curves = face.pcurves_for_edge(&lower, 17).unwrap();
+    assert_eq!(curves.len(), 1, "a non-seam boundary edge has one p-curve");
+    let curve = &curves[0];
+    assert_eq!(curve.points.len(), 17);
+    assert!(curve.first.is_finite() && curve.last.is_finite() && curve.last > curve.first);
+    assert!(curve.points.iter().all(|p| p.is_finite()));
+    assert!((curve.points.first().unwrap() - curve.points.last().unwrap()).length() < 1e-6,
+        "closed circular boundary should close in UV space");
+}

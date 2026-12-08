@@ -27,14 +27,6 @@ mod ffi_bridge {
 		same_range: bool,
 	}
 
-	struct PCurveData {
-		index: u32,
-		first: f64,
-		last: f64,
-		reversed: bool,
-		uv: Vec<f64>,
-	}
-
 	struct NurbsSurfaceData {
 		found: bool,
 		rational: bool,
@@ -193,7 +185,6 @@ mod ffi_bridge {
 
 		fn face_tshape_id(face: &TopoDS_Face) -> u64;
 		fn face_nurbs_surface_data(face: &TopoDS_Face) -> NurbsSurfaceData;
-		fn face_edge_pcurves(face: &TopoDS_Face, edge: &TopoDS_Edge, samples: u32) -> Vec<PCurveData>;
 		fn solid_tshape_id(solid: &TopoDS_Solid) -> u64;
 		fn edge_tshape_id(edge: &TopoDS_Edge) -> u64;
 		fn edge_nurbs_curve_data(edge: &TopoDS_Edge) -> NurbsCurveData;

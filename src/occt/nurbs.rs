@@ -73,24 +73,6 @@ pub struct NurbsSurfaceData {
     pub v_trim: [f64; 2],
 }
 
-/// Sampled UV-space representation of one edge p-curve on a face.
-/// This is intentionally a sampled view, not an exact analytic/NURBS basis.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PCurveData {
-    pub index: u32,
-    pub first: f64,
-    pub last: f64,
-    pub reversed: bool,
-    pub points: Vec<glam::DVec2>,
-}
-
-impl From<ffi::PCurveData> for PCurveData {
-    fn from(raw: ffi::PCurveData) -> Self {
-        let points = raw.uv.chunks_exact(2).map(|p| glam::DVec2::new(p[0], p[1])).collect();
-        Self { index: raw.index, first: raw.first, last: raw.last, reversed: raw.reversed, points }
-    }
-}
-
 impl From<ffi::NurbsSurfaceData> for NurbsSurfaceData {
     fn from(raw: ffi::NurbsSurfaceData) -> Self {
         let control_points = raw.poles.chunks_exact(3)
