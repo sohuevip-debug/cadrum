@@ -196,3 +196,16 @@ fn exact_nurbs_surface_rejects_invalid_basis() {
     let boundary=Edge::polygon(&[poles[0],poles[2],poles[3],poles[1]]).unwrap();
     assert!(Face::nurbs_surface(&poles,&[],2,2,&[0.0,1.0],&[1,2],&[0.0,1.0],&[2,2],1,1,false,false,&boundary).is_err());
 }
+
+
+#[test]
+fn open_faces_can_be_sewn_into_a_valid_shell() {
+    let s = at_origin(SurfaceKind::Plane);
+    let f = Face::face(&s, &rectangle(&s, 2.0, 1.0)).unwrap();
+    let shell = cadrum::Shell::sew([&f], 1.0e-7).expect("one open face is a valid shell");
+    assert!(shell.is_valid());
+    assert_eq!(shell.iter_face().count(), 1);
+    assert_ne!(shell.id(), 0);
+    let cloned = shell.clone();
+    assert_eq!(cloned.iter_face().count(), 1);
+}
