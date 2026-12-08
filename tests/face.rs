@@ -356,6 +356,8 @@ fn face_edge_pcurve_sampling_returns_uv_geometry() {
     let upper = ring(radius, 3.0, false);
     let face = Face::face(&surface, [&lower, &upper]).unwrap();
     let curves = face.pcurves_for_edge(&lower, 17).unwrap();
+    let unrelated = Edge::line(DVec3::new(10.0, 0.0, 0.0), DVec3::new(11.0, 0.0, 0.0)).unwrap();
+    assert!(face.pcurves_for_edge(&unrelated, 17).is_err(), "reject edges not incident to the face");
     assert_eq!(curves.len(), 1, "a non-seam boundary edge has one p-curve");
     let curve = &curves[0];
     assert_eq!(curve.points.len(), 17);
