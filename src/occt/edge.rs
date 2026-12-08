@@ -10,6 +10,11 @@ pub struct Edge {
 }
 
 impl Edge {
+    /// Read exact topology flags and the stored parametric range for this edge.
+    pub fn topology_data(&self) -> super::nurbs::EdgeTopologyData {
+        super::nurbs::EdgeTopologyData::from(ffi::edge_topology_data(&self.inner))
+    }
+
     /// Read the exact NURBS basis underlying this edge, if it is a B-spline.
     /// Pole coordinates include the edge's TopLoc_Location; trim and orientation
     /// remain explicit so callers can reconstruct the same topological edge.

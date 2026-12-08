@@ -18,6 +18,15 @@ mod ffi_bridge {
 		multiplicities: Vec<i32>,
 	}
 
+	struct EdgeTopologyData {
+		tolerance: f64,
+		first: f64,
+		last: f64,
+		degenerated: bool,
+		same_parameter: bool,
+		same_range: bool,
+	}
+
 	struct NurbsSurfaceData {
 		found: bool,
 		rational: bool,
@@ -179,6 +188,7 @@ mod ffi_bridge {
 		fn solid_tshape_id(solid: &TopoDS_Solid) -> u64;
 		fn edge_tshape_id(edge: &TopoDS_Edge) -> u64;
 		fn edge_nurbs_curve_data(edge: &TopoDS_Edge) -> NurbsCurveData;
+		fn edge_topology_data(edge: &TopoDS_Edge) -> EdgeTopologyData;
 
 		fn face_surface(face: &TopoDS_Face, ox: &mut f64, oy: &mut f64, oz: &mut f64, zx: &mut f64, zy: &mut f64, zz: &mut f64, xx: &mut f64, xy: &mut f64, xz: &mut f64, p1: &mut f64, p2: &mut f64) -> u32;
 		fn face_surface_area(face: &TopoDS_Face) -> f64;

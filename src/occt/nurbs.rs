@@ -15,6 +15,30 @@ pub struct NurbsCurveData {
     pub last: f64,
 }
 
+/// Exact OCCT edge topology flags and parametric range.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EdgeTopologyData {
+    /// Geometric tolerance stored on the edge, in model units.
+    pub tolerance: f64,
+    /// First parameter of the 3D curve's stored range.
+    pub first: f64,
+    /// Last parameter of the 3D curve's stored range.
+    pub last: f64,
+    /// True for a degenerate edge (for example, a sphere pole).
+    pub degenerated: bool,
+    /// Whether the 3D curve and its p-curve are marked same-parameter.
+    pub same_parameter: bool,
+    /// Whether the 3D curve and its p-curve are marked same-range.
+    pub same_range: bool,
+}
+
+impl From<ffi::EdgeTopologyData> for EdgeTopologyData {
+    fn from(raw: ffi::EdgeTopologyData) -> Self {
+        Self { tolerance: raw.tolerance, first: raw.first, last: raw.last,
+            degenerated: raw.degenerated, same_parameter: raw.same_parameter, same_range: raw.same_range }
+    }
+}
+
 impl From<ffi::NurbsCurveData> for NurbsCurveData {
     fn from(raw: ffi::NurbsCurveData) -> Self {
         let control_points = raw.poles.chunks_exact(3)
