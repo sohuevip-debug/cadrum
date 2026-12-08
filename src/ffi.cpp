@@ -992,6 +992,13 @@ void vertex_point(const TopoDS_Vertex& vertex, double& x, double& y, double& z) 
     const gp_Pnt p = BRep_Tool::Pnt(vertex);
     x = p.X(); y = p.Y(); z = p.Z();
 }
+double vertex_tolerance(const TopoDS_Vertex& vertex) {
+    return vertex.IsNull() ? 0.0 : BRep_Tool::Tolerance(vertex);
+}
+bool vertex_parameter_on_edge(const TopoDS_Vertex& vertex, const TopoDS_Edge& edge, double& parameter) {
+    parameter = 0.0;
+    return !vertex.IsNull() && !edge.IsNull() && BRep_Tool::Parameter(vertex, edge, parameter);
+}
 std::unique_ptr<TopoDS_Vertex> clone_vertex_handle(const TopoDS_Vertex& vertex) {
     return std::make_unique<TopoDS_Vertex>(vertex);
 }

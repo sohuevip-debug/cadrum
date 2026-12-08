@@ -244,6 +244,8 @@ mod ffi_bridge {
 		fn clone_wire_handle(wire: &TopoDS_Wire) -> UniquePtr<TopoDS_Wire>;
 		fn vertex_tshape_id(vertex: &TopoDS_Vertex) -> u64;
 		fn vertex_point(vertex: &TopoDS_Vertex, x: &mut f64, y: &mut f64, z: &mut f64);
+		fn vertex_tolerance(vertex: &TopoDS_Vertex) -> f64;
+		fn vertex_parameter_on_edge(vertex: &TopoDS_Vertex, edge: &TopoDS_Edge, parameter: &mut f64) -> bool;
 		fn clone_vertex_handle(vertex: &TopoDS_Vertex) -> UniquePtr<TopoDS_Vertex>;
 		fn shell_is_valid(shell: &TopoDS_Shell) -> bool;
 		fn shell_faces(shell: &TopoDS_Shell) -> UniquePtr<CxxVector<TopoDS_Face>>;

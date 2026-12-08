@@ -74,6 +74,8 @@ std::unique_ptr<TopoDS_Vertex> shape_as_vertex(const TopoDS_Shape& shape);
 std::unique_ptr<std::vector<TopoDS_Vertex>> read_brep_vertex_stream(rust::Slice<const uint8_t> data);
 uint64_t vertex_tshape_id(const TopoDS_Vertex& vertex);
 void vertex_point(const TopoDS_Vertex& vertex, double& x, double& y, double& z);
+double vertex_tolerance(const TopoDS_Vertex& vertex);
+bool vertex_parameter_on_edge(const TopoDS_Vertex& vertex, const TopoDS_Edge& edge, double& parameter);
 std::unique_ptr<TopoDS_Vertex> clone_vertex_handle(const TopoDS_Vertex& vertex);
 void write_brep_stream(const std::vector<TopoDS_Solid>& solids, RustWriter& writer);
 void write_brep_shell_stream(const std::vector<TopoDS_Shell>& shells, RustWriter& writer);

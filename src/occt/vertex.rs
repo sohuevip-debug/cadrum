@@ -25,6 +25,19 @@ impl Vertex {
         ffi::vertex_point(&self.inner, &mut x, &mut y, &mut z);
         DVec3::new(x, y, z)
     }
+
+    /// Geometric tolerance stored on this vertex, in model units.
+    pub fn tolerance(&self) -> f64 {
+        ffi::vertex_tolerance(&self.inner)
+    }
+
+    /// Parameter of this vertex on an incident edge, when OCCT has one stored.
+    /// Returns `None` when the vertex is not associated with that edge.
+    pub fn parameter_on_edge(&self, edge: &super::edge::Edge) -> Option<f64> {
+        let mut parameter = 0.0;
+        ffi::vertex_parameter_on_edge(&self.inner, &edge.inner, &mut parameter)
+            .then_some(parameter)
+    }
 }
 
 impl Clone for Vertex {
