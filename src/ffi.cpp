@@ -1157,6 +1157,10 @@ uint64_t edge_tshape_id(const TopoDS_Edge& edge) {
     return reinterpret_cast<uint64_t>(edge.TShape().get());
 }
 
+bool edge_is_same(const TopoDS_Edge& a, const TopoDS_Edge& b) {
+    return !a.IsNull() && !b.IsNull() && a.IsSame(b);
+}
+
 EdgeTopologyData edge_topology_data(const TopoDS_Edge& edge) {
     EdgeTopologyData out{};
     if (edge.IsNull()) return out;

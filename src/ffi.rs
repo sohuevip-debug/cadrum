@@ -206,6 +206,7 @@ mod ffi_bridge {
 		fn face_edge_pcurves(face: &TopoDS_Face, edge: &TopoDS_Edge, samples: u32) -> Vec<PCurveData>;
 		fn solid_tshape_id(solid: &TopoDS_Solid) -> u64;
 		fn edge_tshape_id(edge: &TopoDS_Edge) -> u64;
+		fn edge_is_same(a: &TopoDS_Edge, b: &TopoDS_Edge) -> bool;
 		fn edge_nurbs_curve_data(edge: &TopoDS_Edge) -> NurbsCurveData;
 		fn edge_topology_data(edge: &TopoDS_Edge) -> EdgeTopologyData;
 		fn edge_is_closed(edge: &TopoDS_Edge) -> bool;

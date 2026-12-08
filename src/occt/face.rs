@@ -24,7 +24,7 @@ impl Face {
         if !(2..=65536).contains(&samples_per_curve) {
             return Err(Error::Validation("pcurve sampling requires 2..=65536 samples".into()));
         }
-        if !self.iter_edge().any(|candidate| candidate.id() == edge.id()) {
+        if !self.iter_edge().any(|candidate| ffi::edge_is_same(&candidate.inner, &edge.inner)) {
             return Err(Error::Validation("pcurve query edge is not incident to this face".into()));
         }
         Ok(ffi::face_edge_pcurves(&self.inner, &edge.inner, samples_per_curve as u32)
