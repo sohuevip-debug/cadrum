@@ -51,6 +51,26 @@ impl Shape {
         Self { inner: ffi::shape_from_shell(&shell.inner) }
     }
 
+    /// Create a type-erased shallow handle to an existing Face.
+    pub fn from_face(face: &super::face::Face) -> Self {
+        Self { inner: ffi::shape_from_face(&face.inner) }
+    }
+
+    /// Create a type-erased shallow handle to an existing Wire.
+    pub fn from_wire(wire: &super::wire::Wire) -> Self {
+        Self { inner: ffi::shape_from_wire(&wire.inner) }
+    }
+
+    /// Create a type-erased shallow handle to an existing Edge.
+    pub fn from_edge(edge: &super::edge::Edge) -> Self {
+        Self { inner: ffi::shape_from_edge(&edge.inner) }
+    }
+
+    /// Create a type-erased shallow handle to an existing Vertex.
+    pub fn from_vertex(vertex: &super::vertex::Vertex) -> Self {
+        Self { inner: ffi::shape_from_vertex(&vertex.inner) }
+    }
+
     /// Read the BREP root as a generic OCCT shape, regardless of its topology kind.
     pub fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Self, Error> {
         let mut bytes = Vec::new();

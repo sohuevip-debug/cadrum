@@ -2431,6 +2431,22 @@ std::unique_ptr<TopoDS_Shape> shape_from_shell(const TopoDS_Shell& shell) {
     if (shell.IsNull()) throw std::runtime_error("cannot wrap a null shell");
     return std::make_unique<TopoDS_Shape>(shell);
 }
+std::unique_ptr<TopoDS_Shape> shape_from_face(const TopoDS_Face& face) {
+    if (face.IsNull()) throw std::runtime_error("cannot wrap a null face");
+    return std::make_unique<TopoDS_Shape>(face);
+}
+std::unique_ptr<TopoDS_Shape> shape_from_wire(const TopoDS_Wire& wire) {
+    if (wire.IsNull()) throw std::runtime_error("cannot wrap a null wire");
+    return std::make_unique<TopoDS_Shape>(wire);
+}
+std::unique_ptr<TopoDS_Shape> shape_from_edge(const TopoDS_Edge& edge) {
+    if (edge.IsNull()) throw std::runtime_error("cannot wrap a null edge");
+    return std::make_unique<TopoDS_Shape>(edge);
+}
+std::unique_ptr<TopoDS_Shape> shape_from_vertex(const TopoDS_Vertex& vertex) {
+    if (vertex.IsNull()) throw std::runtime_error("cannot wrap a null vertex");
+    return std::make_unique<TopoDS_Shape>(vertex);
+}
 std::unique_ptr<TopoDS_Shape> read_brep_root(rust::Slice<const uint8_t> data) {
     return std::make_unique<TopoDS_Shape>(read_brep_shape_for_topology(data));
 }

@@ -353,6 +353,28 @@ fn generic_root_round_trip_handles_solid_and_shell_roots() {
     let restored_shells = Shell::read_brep(&mut shell_input).unwrap();
     assert_eq!(restored_shells.len(), 1);
     assert!(restored_shells[0].is_valid());
+
+    // Every topology level can be promoted without rebuilding the OCCT shape.
+    let generic_face = cadrum::Shape::from_face(&face);
+    assert_eq!(generic_face.kind(), cadrum::ShapeKind::Face);
+    assert_eq!(generic_face.id(), face.id());
+    assert!(generic_face.try_as_face().unwrap().is_valid());
+
+    let generic_wire = generic_face.children().into_iter().next().unwrap();
+    assert_eq!(generic_wire.kind(), cadrum::ShapeKind::Wire);
+    let typed_wire = generic_wire.try_as_wire().unwrap();
+    let generic_wire_root = cadrum::Shape::from_wire(&typed_wire);
+    assert_eq!(generic_wire_root.id(), generic_wire.id());
+
+    let generic_edge = generic_wire.children().into_iter().next().unwrap();
+    let typed_edge = generic_edge.try_as_edge().unwrap();
+    let generic_edge_root = cadrum::Shape::from_edge(&typed_edge);
+    assert_eq!(generic_edge_root.id(), generic_edge.id());
+
+    let generic_vertex = generic_edge.children().into_iter().next().unwrap();
+    let typed_vertex = generic_vertex.try_as_vertex().unwrap();
+    let generic_vertex_root = cadrum::Shape::from_vertex(&typed_vertex);
+    assert_eq!(generic_vertex_root.id(), generic_vertex.id());
 }
 
 #[test]
