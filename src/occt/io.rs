@@ -4,7 +4,7 @@
 use super::ffi;
 use super::ffi::{RustReader, RustWriter};
 use super::solid::{Solid, StepAssemblyData, StepAssemblyNode};
-use crate::common::error::Error;
+use crate::common::{error::Error, step::{Unit, WriteAssembly}};
 use std::io::{Read, Write};
 
 use crate::common::color::Color;
@@ -79,11 +79,11 @@ fn write_color_trailer<W: Write>(solids: &[&Solid], vec: &cxx::CxxVector<ffi::To
 // surface lives entirely on `Solid`.
 
 pub(super) fn read_step<R: Read>(reader: &mut R) -> Result<Vec<Solid>, Error> {
-	// OCCT length-unit enum value 0 is millimetres, preserving cadrum's prior default.
+	// Keep the legacy helper's millimetre input unit using OCCT's enum value.
 	let mut rust_reader = RustReader::from_ref(reader);
 	let mut ids: Vec<u64> = Default::default();
 	let mut rgb: Vec<f32> = Default::default();
-	let solids = ffi::read_step_color_stream(&mut rust_reader, 0, &mut ids, &mut rgb).map_err(|e| Error::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("step: {}", e.what()))))?;
+	let solids = ffi::read_step_color_stream(&mut rust_reader, Unit::Millimeter as u8, &mut ids, &mut rgb).map_err(|e| Error::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("step: {}", e.what()))))?;
 	let colormap: std::collections::HashMap<u64, Color> = ids.into_iter().zip(rgb.chunks_exact(3)).map(|(id, c)| (id, Color { r: c[0], g: c[1], b: c[2] })).collect();
 	let imported = Solid::from_ffi(&solids, &colormap, &[]);
 	for (index, solid) in imported.iter().enumerate() {
@@ -221,7 +221,7 @@ pub(super) fn read_brep<R: Read>(reader: &mut R) -> Result<Vec<Solid>, Error> {
 
 /// Write solids to a STEP stream, embedding face and solid colors as AP214 styled items.
 pub(super) fn write_step<'a, W: Write>(solids: impl IntoIterator<Item = &'a Solid>, writer: &mut W) -> Result<(), Error> {
-	// Keep the legacy non-assembly, millimetre STEP export defaults (0, 0).
+	// Keep the legacy flat-assembly export mode, with coordinates declared in millimetres.
 	let solids: Vec<&Solid> = solids.into_iter().collect();
 	let vec = Solid::to_ffi(solids.iter().copied());
 	// A key repeated across solids is sent twice; C++ keeps the later one.
@@ -232,7 +232,7 @@ pub(super) fn write_step<'a, W: Write>(solids: impl IntoIterator<Item = &'a Soli
 		rgb.extend_from_slice(&[c.r, c.g, c.b]);
 	}
 	let mut rust_writer = RustWriter::from_ref(writer);
-	ffi::write_step_color_stream(&vec, &ids, &rgb, 0, 0, &mut rust_writer).map_err(|e| Error::Io(std::io::Error::other(format!("step: {}", e.what()))))
+	ffi::write_step_color_stream(&vec, &ids, &rgb, WriteAssembly::Off as u8, Unit::Millimeter as u8, &mut rust_writer).map_err(|e| Error::Io(std::io::Error::other(format!("step: {}", e.what()))))
 }
 
 pub(super) fn write_brep<'a, W: Write>(solids: impl IntoIterator<Item = &'a Solid>, writer: &mut W) -> Result<(), Error> {
