@@ -1,4 +1,5 @@
 use super::{face::Face, ffi};
+use super::ffi::RustWriter;
 use crate::common::error::Error;
 
 /// A sewn OCCT shell. Unlike Solid, a shell may be open and has no volume.
@@ -8,6 +9,25 @@ pub struct Shell {
 }
 
 impl Shell {
+    /// Write shells as a BinTools BREP compound. Topology is exact; no tessellation is serialized.
+    pub fn write_brep<'a, W: std::io::Write>(
+        shells: impl IntoIterator<Item = &'a Self>,
+        writer: &mut W,
+    ) -> Result<(), Error> {
+        let shells: Vec<&Shell> = shells.into_iter().collect();
+        if shells.is_empty() {
+            return Err(Error::Validation("cannot write an empty shell collection".into()));
+        }
+        let mut raw = ffi::shell_vec_new();
+        for shell in &shells {
+            ffi::shell_vec_push(raw.pin_mut(), &shell.inner);
+        }
+        let mut rust_writer = RustWriter::from_ref(writer);
+        ffi::write_brep_shell_stream(&raw, &mut rust_writer).map_err(|e| Error::Io(
+            std::io::Error::other(format!("brep shells: {}", e.what()))
+        ))
+    }
+
     /// Read all shell sub-shapes from a BinTools BREP payload, retaining open
     /// shells instead of silently dropping them as the legacy solid-only reader does.
     pub fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Vec<Self>, Error> {

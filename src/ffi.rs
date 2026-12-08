@@ -44,6 +44,7 @@ mod ffi_bridge {
 		fn read_brep_stream(data: &[u8], out_consumed: &mut usize) -> Result<UniquePtr<CxxVector<TopoDS_Solid>>>;
 		fn read_brep_shell_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Shell>>>;
 		fn write_brep_stream(shape: &CxxVector<TopoDS_Solid>, writer: &mut RustWriter) -> Result<()>;
+		fn write_brep_shell_stream(shells: &CxxVector<TopoDS_Shell>, writer: &mut RustWriter) -> Result<()>;
 
 		// ==================== Shape Constructors ====================
 
@@ -167,6 +168,8 @@ mod ffi_bridge {
 
 		fn face_vec_new() -> UniquePtr<CxxVector<TopoDS_Face>>;
 		fn face_vec_push(v: Pin<&mut CxxVector<TopoDS_Face>>, f: &TopoDS_Face);
+		fn shell_vec_new() -> UniquePtr<CxxVector<TopoDS_Shell>>;
+		fn shell_vec_push(v: Pin<&mut CxxVector<TopoDS_Shell>>, shell: &TopoDS_Shell);
 
 		fn shape_vec_new() -> UniquePtr<CxxVector<TopoDS_Solid>>;
 		fn shape_vec_push(v: Pin<&mut CxxVector<TopoDS_Solid>>, s: &TopoDS_Solid);

@@ -206,6 +206,14 @@ static TopoDS_Compound compound_of(const std::vector<TopoDS_Solid>& solids) {
     return compound;
 }
 
+static TopoDS_Compound shell_compound_of(const std::vector<TopoDS_Shell>& shells) {
+    BRep_Builder builder;
+    TopoDS_Compound compound;
+    builder.MakeCompound(compound);
+    for (const auto& shell : shells) builder.Add(compound, shell);
+    return compound;
+}
+
 // ==================== Shape Constructors ====================
 
 std::unique_ptr<TopoDS_Solid> make_half_space(
@@ -2221,6 +2229,14 @@ void write_brep_stream(const std::vector<TopoDS_Solid>& solids, RustWriter& writ
     // Without triangles: a stored triangulation tightens BRepBndLib boxes after a read.
     BinTools::Write(compound_of(solids), os, false, false, BinTools_FormatVersion_CURRENT);
     if (!os.good()) throw std::runtime_error("stream write failed");
+}
+
+void write_brep_shell_stream(const std::vector<TopoDS_Shell>& shells, RustWriter& writer) {
+    if (shells.empty()) throw std::runtime_error("cannot write an empty shell collection");
+    RustWriteStreambuf sbuf(writer);
+    std::ostream os(&sbuf);
+    BinTools::Write(shell_compound_of(shells), os, false, false, BinTools_FormatVersion_CURRENT);
+    if (!os.good()) throw std::runtime_error("shell stream write failed");
 }
 
 } // namespace cadrum

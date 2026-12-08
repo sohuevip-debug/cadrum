@@ -39,6 +39,7 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_brep_stream(
 std::unique_ptr<std::vector<TopoDS_Shell>> read_brep_shell_stream(
     rust::Slice<const uint8_t> data);
 void write_brep_stream(const std::vector<TopoDS_Solid>& solids, RustWriter& writer);
+void write_brep_shell_stream(const std::vector<TopoDS_Shell>& shells, RustWriter& writer);
 
 // ==================== Shape Constructors ====================
 
@@ -376,6 +377,9 @@ void edge_vec_push(std::vector<TopoDS_Edge>& v, const TopoDS_Edge& e);
 // Helpers for the Rust side to construct a std::vector<TopoDS_Face>.
 std::unique_ptr<std::vector<TopoDS_Face>> face_vec_new();
 void face_vec_push(std::vector<TopoDS_Face>& v, const TopoDS_Face& f);
+
+std::unique_ptr<std::vector<TopoDS_Shell>> shell_vec_new();
+void shell_vec_push(std::vector<TopoDS_Shell>& v, const TopoDS_Shell& shell);
 
 // Helpers for the Rust side to construct a std::vector<TopoDS_Solid>.
 // builder_cells に渡すための入力 solids ベクタを Rust 側から組み立てる。
