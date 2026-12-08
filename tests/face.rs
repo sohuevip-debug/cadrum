@@ -370,8 +370,9 @@ fn face_edge_pcurve_sampling_returns_uv_geometry() {
     assert_eq!(curve.points.len(), 17);
     assert!(curve.first.is_finite() && curve.last.is_finite() && curve.last > curve.first);
     assert!(curve.points.iter().all(|p| p.is_finite()));
-    assert!((curve.points.first().unwrap() - curve.points.last().unwrap()).length() < 1e-6,
-        "closed circular boundary should close in UV space");
+    let uv_delta = curve.points.last().unwrap() - curve.points.first().unwrap();
+    assert!((uv_delta.x.abs() - TAU).abs() < 1e-6 && uv_delta.y.abs() < 1e-6,
+        "a full circular edge on a cylinder spans one U period in UV space: {uv_delta:?}");
 
     let seam = face.iter_edge().find(|edge| edge.is_seam_on(&face))
         .expect("a full cylindrical band has a seam edge");
