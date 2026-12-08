@@ -1,6 +1,6 @@
 //! Sweep showcase: M2 screw (helix spine) + U-shaped pipe (line+arc+line spine)
 //!
-//! `ProfileOrient` controls how the profile is oriented as it travels along the spine:
+//! `Frame` controls how the profile is oriented as it travels along the spine:
 //!
 //! - `Fixed`: profile is parallel-transported without rotating. Cross-sections
 //!   stay parallel to the starting orientation. Suited for straight extrusions;
@@ -18,7 +18,7 @@
 //!   toward a parallel auxiliary spine. Arbitrary twist control — e.g. a
 //!   helical `aux_spine` on a straight `spine` produces a twisted ribbon.
 
-use cadrum::{BSplineEnd, DQuat, DVec3, Edge, Error, ProfileOrient, Solid};
+use cadrum::{Boundary, DQuat, DVec3, Edge, Error, Frame, Solid};
 
 // ==================== Component 1: M2 ISO screw ====================
 
@@ -41,11 +41,9 @@ fn build_m2_screw() -> Result<Solid, Error> {
 	let profile: Vec<Edge> = profile.into_iter().map(|e| e.align_z(helix.start_tangent(), helix.start_point()).translate(helix.start_point())).collect();
 
 	// Sweep along the helix. Up(+Z) ≡ Torsion for a helix and yields a correct thread.
-	let thread = Solid::sweep(&profile, &[helix], ProfileOrient::Up(DVec3::Z))?;
+	let thread = Solid::sweep(&profile, &[helix], Frame::Up(DVec3::Z))?;
 
-	// Reconstruct the ISO 68-1 basic profile (trapezoid) from the sharp triangle:
-	//   union(shaft) fills the bottom H/4 → P/4-wide flat at the root
-	//   intersect(crest) trims the top H/8 → P/8-wide flat at the crest
+	// Reconstruct the ISO 68-1 basic profile from the sharp triangle: union(shaft) flattens the root (P/4 wide), intersect(crest) the crest (P/8 wide).
 	let shaft = Solid::cylinder(r - r_delta * 6.0 / 8.0, DVec3::Z * h_thread);
 	let crest = Solid::cylinder(r - r_delta / 8.0, DVec3::Z * h_thread);
 	let thread_shaft: Solid = ((&thread + &shaft) * &crest).build()?;
@@ -77,13 +75,10 @@ fn build_u_pipe() -> Result<Solid, Error> {
 	let bend = Edge::arc_3pts(b, arc_mid, c)?;
 	let down_leg = Edge::line(c, d)?;
 
-	// Circular profile in XY (normal +Z) translated to the spine start `a`.
-	// Spine tangent at `a` is +Z, so the XY-plane circle is already aligned.
+	// Circular profile in XY at the spine start `a`, where the spine tangent is +Z.
 	let profile = Edge::circle(pipe_radius, DVec3::Z)?.translate(a);
 
-	// Up(+Y) fixes the binormal to the path-plane normal, avoiding Frenet
-	// degeneracy on the straight segments.
-	let pipe = Solid::sweep(&[profile], &[up_leg, bend, down_leg], ProfileOrient::Torsion)?;
+	let pipe = Solid::sweep(&[profile], &[up_leg, bend, down_leg], Frame::Torsion)?;
 	Ok(pipe.translate(DVec3::X * 6.0).color("blue"))
 }
 
@@ -95,11 +90,11 @@ fn build_moebius(r: f64) -> Result<Solid, Error> {
 		[rz * p, rz * (p + ry * d)]
 	};
 	let ring: [[DVec3; 2]; N] = std::array::from_fn(|i| phi(i as f64 / N as f64 * std::f64::consts::TAU));
-	let spine = Edge::bspline(&(ring.map(|v| v[0])), BSplineEnd::Periodic)?;
-	let aux = Edge::bspline(&(ring.map(|v| v[1])), BSplineEnd::Periodic)?;
+	let spine = Edge::bspline(&(ring.map(|v| v[0])), Boundary::Periodic)?;
+	let aux = Edge::bspline(&(ring.map(|v| v[1])), Boundary::Periodic)?;
 	let profile = Edge::polygon(&[DVec3::new(-0.3, -0.3, 0.0), DVec3::new(0.5, -0.5, 0.0), DVec3::new(0.3, 0.3, 0.0), DVec3::new(-0.3, 0.3, 0.0)])?;
 	let profile: Vec<Edge> = profile.into_iter().map(|e| e.align_z(spine.start_tangent(), DVec3::Y).translate(spine.start_point())).collect();
-	let band = Solid::sweep(&profile, &[spine], ProfileOrient::Auxiliary(&[aux]))?;
+	let band = Solid::sweep(&profile, &[spine], Frame::Auxiliary(&[aux]))?;
 	Ok(band.align_z(DVec3::X, DVec3::Z).translate(DVec3::X * 12.0 + DVec3::Z * r).color("#2ebc71"))
 }
 
@@ -107,7 +102,7 @@ fn main() -> Result<(), Error> {
 	let example_name = std::path::Path::new(file!()).file_stem().unwrap().to_str().unwrap();
 	let all = [build_m2_screw()?, build_u_pipe()?, build_moebius(3.)?];
 
-	Solid::write_step(&all, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&all, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	// Helical threads have dense hidden lines that clutter the output; disable them.
 	let mesh = Solid::mesh(&all, Default::default())?;

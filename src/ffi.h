@@ -270,7 +270,7 @@ std::unique_ptr<TopoDS_Edge> make_ellipse_arc_edge(
 // `coords` is a flat array of xyz triples (length must be a multiple of 3
 // and ≥ 6). Each (x, y, z) is one interpolation target — the resulting
 // curve passes through every input point exactly. `end_kind` selects the
-// end-condition variant of `BSplineEnd`:
+// end-condition variant of `Boundary`:
 //   0 = Periodic (C² periodic; tangent args ignored)
 //   1 = NotAKnot (open, OCCT default; tangent args ignored)
 //   2 = Clamped  (open, explicit start/end tangents in (sx,sy,sz)/(ex,ey,ez))
@@ -435,6 +435,7 @@ bool face_project_point(const TopoDS_Face& face,
 // Reads a STEP file from `reader` and returns the solids
 std::unique_ptr<std::vector<TopoDS_Solid>> read_step_color_stream(
     RustReader&          reader,
+    uint8_t              unit,
     rust::Vec<uint64_t>& out_ids,
     rust::Vec<float>&    out_rgb);
 
@@ -452,6 +453,8 @@ void write_step_color_stream(
     const std::vector<TopoDS_Solid>& solids,
     rust::Slice<const uint64_t>      ids,
     rust::Slice<const float>         rgb,
+    uint8_t                          assembly,
+    uint8_t                          unit,
     RustWriter&                      writer);
 
 } // namespace cadrum

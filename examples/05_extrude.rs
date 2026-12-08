@@ -1,28 +1,27 @@
 //! Demo of `Solid::extrude`: push a closed 2D profile along a direction vector.
 
-use cadrum::{BSplineEnd, DVec3, Edge, Error, Solid};
+use cadrum::{Boundary, DVec3, Edge, Error, Solid};
 
-/// Circle extruded at a steep angle → oblique cylinder.
+// Circle extruded at a steep angle → oblique cylinder.
 fn build_oblique_cylinder() -> Result<Solid, Error> {
 	let profile = [Edge::circle(3.0, DVec3::Z)?];
 	Solid::extrude(&profile, DVec3::new(-4.0, -6.0, 8.0))
 }
 
-/// L-shaped polygon → L-beam.
+// L-shaped polygon → L-beam.
 fn build_l_beam() -> Result<Solid, Error> {
 	let profile = Edge::polygon(&[DVec3::new(0.0, 0.0, 0.0), DVec3::new(4.0, 0.0, 0.0), DVec3::new(4.0, 1.0, 0.0), DVec3::new(1.0, 1.0, 0.0), DVec3::new(1.0, 3.0, 0.0), DVec3::new(0.0, 3.0, 0.0)])?;
 	Solid::extrude(&profile, DVec3::Z * 12.0)
 }
 
-/// Square plate with a round bore: `Edge::loops` splits the profile, the first
-/// loop bounds the solid and the second becomes the hole.
+// Square plate with a round bore: `Edge::loops` splits the profile into the outer loop and the hole.
 fn build_plate_with_bore() -> Result<Solid, Error> {
 	let outer = Edge::polygon(&[DVec3::new(-4.0, -3.0, 0.0), DVec3::new(4.0, -3.0, 0.0), DVec3::new(4.0, 3.0, 0.0), DVec3::new(-4.0, 3.0, 0.0)])?;
 	let bore = Edge::circle(1.5, DVec3::Z)?;
 	Solid::extrude(&[outer, vec![bore]].concat(), DVec3::Z * 2.0)
 }
 
-/// Heart-shaped BSpline profile extruded along Z.
+// Heart-shaped BSpline profile extruded along Z.
 fn build_heart() -> Result<Solid, Error> {
 	let profile = [Edge::bspline(
 		&[
@@ -35,7 +34,7 @@ fn build_heart() -> Result<Solid, Error> {
 			DVec3::new(-4.0, 1.5, 0.0),
 			DVec3::new(-2.0, -1.5, 0.0),
 		],
-		BSplineEnd::Periodic,
+		Boundary::Periodic,
 	)?];
 	Solid::extrude(&profile, DVec3::Z * 7.0)
 }
@@ -44,7 +43,7 @@ fn main() -> Result<(), Error> {
 	let example_name = std::path::Path::new(file!()).file_stem().unwrap().to_str().unwrap();
 	let result = [build_oblique_cylinder()?.color("#f1c8b0").translate(DVec3::X * 10.0), build_l_beam()?.color("#b0f1c8").translate(DVec3::X * 20.0), build_heart()?.color("#f1b0b0").translate(DVec3::X * 30.0), build_plate_with_bore()?.color("#d4b0f1").translate(DVec3::X * 40.0)];
 
-	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&result, Default::default())?;
 	let scene = mesh.scene(Default::default());

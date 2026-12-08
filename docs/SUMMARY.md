@@ -20,7 +20,8 @@
 - [Chamfer](12_chamfer.md)
 - [Offset](13_offset.md)
 - [Sew](14_sew.md)
-- [Multiview](15_multiview.md)
+- [Instance](15_instance.md)
+- [Multiview](16_multiview.md)
 - [Chijin](100_chijin.md)
 - [Joint](101_joint.md)
 

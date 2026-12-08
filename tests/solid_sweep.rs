@@ -4,15 +4,15 @@
 //! - 閉じた periodic spine + periodic auxiliary guide の sweep が通る
 //! - 捻れた輪の体積が Pappus の定理と一致する
 
-use cadrum::{BSplineEnd, DQuat, DVec3, Edge, Error, ProfileOrient, Solid};
+use cadrum::{Boundary, DQuat, DVec3, Edge, Error, Frame, Solid};
 
-/// spine/aux の補間点数。
+// spine/aux の補間点数。
 const CURVE_STEPS: usize = 24;
-/// spine の半径と profile の一辺。
+// spine の半径と profile の一辺。
 const RADIUS: f64 = 10.;
 const SIDE: f64 = 2.;
 
-/// 半径 RADIUS の円上の点と、そこから接線まわりに theta 捻った guide 点。
+// 半径 RADIUS の円上の点と、そこから接線まわりに theta 捻った guide 点。
 fn wire_and_guide(phi: f64) -> [DVec3; 2] {
 	let theta = (phi * 2.).sin();
 	let rot_z = DQuat::from_rotation_z(phi);
@@ -22,26 +22,24 @@ fn wire_and_guide(phi: f64) -> [DVec3; 2] {
 	[rot_z * wire_point, rot_z * (wire_point + rot_y * guide_offset)]
 }
 
-/// [0, 2π) を n 等分した点列。periodic B-spline へ渡すので始点は繰り返さない。
+// [0, 2π) を n 等分した点列。periodic B-spline へ渡すので始点は繰り返さない。
 fn sample(idx: usize, n: usize) -> Vec<DVec3> {
 	(0..n).map(|i| wire_and_guide(i as f64 / n as f64 * std::f64::consts::TAU)[idx]).collect()
 }
 
-/// 一辺 SIDE の正方形を spine 始点の接線に直交させ、始点へ移動。
+// 一辺 SIDE の正方形を spine 始点の接線に直交させ、始点へ移動。
 fn square_profile(spine: &Edge) -> Result<Vec<Edge>, Error> {
 	let h = SIDE / 2.;
 	let square = Edge::polygon(&[DVec3::new(-h, -h, 0.), DVec3::new(h, -h, 0.), DVec3::new(h, h, 0.), DVec3::new(-h, h, 0.)])?;
 	Ok(square.into_iter().map(|e| e.align_z(spine.start_tangent(), spine.start_point()).translate(spine.start_point())).collect())
 }
 
-/// spine も aux も periodic B-spline 1 本のまま `ProfileOrient::Auxiliary` で sweep。
-/// 素の OCCT 8.0.1 ではこの組み合わせは Error::Sweep になるか破綻形状を返すので、
-/// patches/pr1.patch (fix D) と patches/pr2.patch (fix A) が効いていることの回帰テスト。
+// spine も aux も periodic B-spline 1 本のまま `Frame::Auxiliary` で sweep する、patches/pr1.patch (fix D) と pr2.patch (fix A) の回帰テスト。
 fn closed_auxiliary_sweep() -> Result<Solid, Error> {
-	let spine = Edge::bspline(&sample(0, CURVE_STEPS), BSplineEnd::Periodic)?;
-	let aux = Edge::bspline(&sample(1, CURVE_STEPS), BSplineEnd::Periodic)?;
+	let spine = Edge::bspline(&sample(0, CURVE_STEPS), Boundary::Periodic)?;
+	let aux = Edge::bspline(&sample(1, CURVE_STEPS), Boundary::Periodic)?;
 	let profile = square_profile(&spine)?;
-	Solid::sweep(&profile, &[spine], ProfileOrient::Auxiliary(&[aux]))
+	Solid::sweep(&profile, &[spine], Frame::Auxiliary(&[aux]))
 }
 
 // ==================== (1) 閉じた spine + guide の sweep が通る ====================

@@ -125,6 +125,7 @@
 #include <TDataStd_Name.hxx>
 #include <TCollection_ExtendedString.hxx>
 #include <STEPControl_Writer.hxx>
+#include <UnitsMethods.hxx>
 #include <Message_ProgressRange.hxx>
 #include <Message.hxx>
 
@@ -1220,7 +1221,7 @@ std::unique_ptr<TopoDS_Edge> make_ellipse_arc_edge(
 // and ≥ 6). Each (x, y, z) triple is one interpolation target — the
 // resulting curve passes through every input point.
 //
-// `end_kind` selects the end-condition variant of `BSplineEnd`:
+// `end_kind` selects the end-condition variant of `Boundary`:
 //   0 = Periodic — wraps around with C² continuity. Periodic is encoded
 //       in the basis; the caller must NOT duplicate the first point at
 //       the end. Needs ≥ 3 points (Rust side validates).
@@ -1369,7 +1370,7 @@ std::unique_ptr<TopoDS_Edge> deep_copy_edge(const TopoDS_Edge& edge) {
 }
 
 // Helper: apply a gp_Trsf to an edge via BRepBuilderAPI_Transform.
-// Used for all four edge transforms below.
+// Used for scale_edge / mirror_edge; translate/rotate keep the TShape via Moved().
 static std::unique_ptr<TopoDS_Edge> transform_edge_impl(
     const TopoDS_Edge& edge, const gp_Trsf& trsf)
 {
@@ -1382,7 +1383,7 @@ std::unique_ptr<TopoDS_Edge> translate_edge(
 {
     gp_Trsf trsf;
     trsf.SetTranslation(gp_Vec(tx, ty, tz));
-    return transform_edge_impl(edge, trsf);
+    return std::make_unique<TopoDS_Edge>(TopoDS::Edge(edge.Moved(TopLoc_Location(trsf))));
 }
 
 std::unique_ptr<TopoDS_Edge> rotate_edge(
@@ -1393,7 +1394,7 @@ std::unique_ptr<TopoDS_Edge> rotate_edge(
 {
     gp_Trsf trsf;
     trsf.SetRotation(gp_Ax1(gp_Pnt(ox, oy, oz), gp_Dir(dx, dy, dz)), angle);
-    return transform_edge_impl(edge, trsf);
+    return std::make_unique<TopoDS_Edge>(TopoDS::Edge(edge.Moved(TopLoc_Location(trsf))));
 }
 
 std::unique_ptr<TopoDS_Edge> scale_edge(
@@ -2035,8 +2036,6 @@ void write_brep_stream(const std::vector<TopoDS_Solid>& solids, RustWriter& writ
 #include <Interface_EntityIterator.hxx>
 #include <Quantity_Color.hxx>
 #include <NCollection_Sequence.hxx>
-#include <STEPControl_Controller.hxx>
-#include <STEPControl_ActorWrite.hxx>
 #include <STEPConstruct.hxx>
 #include <STEPConstruct_Styles.hxx>
 #include <STEPConstruct_RenderingProperties.hxx>
@@ -2134,8 +2133,14 @@ static void collect_colors(
     colorMap.insert(inherited.begin(), inherited.end());
 }
 
+// Size of one `unit` (a UnitsMethods_LengthUnit) in millimetres, OCCT's base length.
+static double millimetres_per(uint8_t unit) {
+    return UnitsMethods::GetLengthUnitScale(static_cast<UnitsMethods_LengthUnit>(unit), UnitsMethods_LengthUnit_Millimeter);
+}
+
 std::unique_ptr<std::vector<TopoDS_Solid>> read_step_color_stream(
     RustReader&          reader,
+    uint8_t              unit,
     rust::Vec<uint64_t>& out_ids,
     rust::Vec<float>&    out_rgb)
 {
@@ -2143,6 +2148,7 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_color_stream(
     RustReadStreambuf sbuf(reader);
     std::istream is(&sbuf);
     if (step_reader.ReadStream("stream", is) != IFSelect_RetDone) throw std::runtime_error("STEPControl_Reader could not read the stream");
+    step_reader.SetSystemLengthUnit(millimetres_per(unit));
     step_reader.TransferRoots(Message_ProgressRange());
 
     BRep_Builder builder;
@@ -2382,17 +2388,7 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_stream(
     return solids;
 }
 
-// STEPCAFControl_ActorWrite with no registered assembly: a compound is never
-// split into an assembly, so the solids share one shape representation.
-class FlatActorWrite : public STEPControl_ActorWrite {
-public:
-    bool IsAssembly(const Handle(StepData_StepModel)&, TopoDS_Shape&) const override { return false; }
-};
 
-class FlatController : public STEPControl_Controller {
-public:
-    FlatController() { myAdaptorWrite = new FlatActorWrite; }
-};
 
 // Copy of FindEntities in STEPCAFControl_Writer.cxx: falls back to the pieces a
 // shape was split into during shape processing.
@@ -2425,6 +2421,8 @@ struct StyleWriter {
     STEPConstruct_Styles& styles;
     const std::unordered_map<uint64_t, Quantity_Color>& colors;
     NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> seen;
+    // Instances of one definition resolve to the same item, which takes one style.
+    NCollection_Map<Handle(Standard_Transient)> styled;
     NCollection_DataMap<TCollection_AsciiString, Handle(Standard_Transient)> dpdcs;
     NCollection_DataMap<gp_Pnt, Handle(Standard_Transient)> rgbs;
 
@@ -2457,10 +2455,11 @@ struct StyleWriter {
             NCollection_Sequence<Handle(StepRepr_RepresentationItem)> items;
             find_entities(styles.FinderProcess(), shape, items);
             for (const Handle(StepRepr_RepresentationItem)& item : items) {
+                own = false;
+                if (!styled.Add(item)) continue;
                 Handle(StepVisual_PresentationStyleAssignment) psa =
                     styles.MakeColorPSA(item, Handle(StepVisual_Colour)::DownCast(surf), nullptr, STEPConstruct_RenderingProperties());
                 style = styles.AddStyle(item, psa, over);
-                own = false;
             }
         }
         if (type == TopAbs_EDGE) return;
@@ -2474,6 +2473,8 @@ void write_step_color_stream(
     const std::vector<TopoDS_Solid>& solids,
     rust::Slice<const uint64_t>      ids,
     rust::Slice<const float>         rgb,
+    uint8_t                          assembly,
+    uint8_t                          unit,
     RustWriter&                      writer)
 {
     TopoDS_Compound shape = compound_of(solids);
@@ -2484,8 +2485,14 @@ void write_step_color_stream(
 
     STEPControl_Writer step_writer;
     Handle(XSControl_WorkSession) ws = step_writer.WS();
-    ws->SetController(new FlatController);
-    if (step_writer.Transfer(shape, STEPControl_AsIs, false) != IFSelect_RetDone) throw std::runtime_error("STEPControl_Writer could not transfer the shape");
+    // Start from the session's own defaults so only the two fields below differ.
+    DESTEP_Parameters params;
+    params.InitFromStatic();
+    params.WriteAssembly = static_cast<DESTEP_Parameters::WriteMode_Assembly>(assembly);
+    params.WriteUnit = static_cast<UnitsMethods_LengthUnit>(unit);
+    // The model is declared to be in the written unit already, so no value is rescaled.
+    step_writer.Model()->SetLocalLengthUnit(millimetres_per(unit));
+    if (step_writer.Transfer(shape, STEPControl_AsIs, params, false) != IFSelect_RetDone) throw std::runtime_error("STEPControl_Writer could not transfer the shape");
     ws->ComputeGraph(true);
 
     // XCAF names a shape label after its type, and STEPCAFControl_Writer writes that name to the product.
@@ -2501,7 +2508,7 @@ void write_step_color_stream(
     STEPConstruct_Styles styles(ws);
     Handle(StepRepr_RepresentationContext) context = styles.FindContext(shape);
     if (!context.IsNull()) {
-        StyleWriter{styles, colors, {}, {}, {}}.walk(shape, nullptr, nullptr);
+        StyleWriter{styles, colors, {}, {}, {}, {}}.walk(shape, nullptr, nullptr);
         Handle(StepData_StepModel) model = step_writer.Model();
         Handle(StepVisual_MechanicalDesignGeometricPresentationRepresentation) mdgpr;
         if (styles.CreateMDGPR(context, mdgpr, model)) model->AddWithRefs(mdgpr);

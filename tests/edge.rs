@@ -6,7 +6,7 @@
 //! closest point is computed analytically from the curve definition and
 //! compared to the FFI result.
 
-use cadrum::{BSplineEnd, Edge};
+use cadrum::{Boundary, Edge};
 use glam::DVec3;
 
 const TOL: f64 = 1e-6;
@@ -15,9 +15,7 @@ fn approx_eq(a: DVec3, b: DVec3, tol: f64) -> bool {
 	(a - b).length() < tol
 }
 
-/// Project a point onto a wire (= ordered edge list) by taking the nearest
-/// per-edge projection. This is the iterator idiom that replaces the removed
-/// `Wire::project` collection method.
+// Project a point onto a wire (= ordered edge list) by taking the nearest per-edge projection.
 fn wire_project(wire: &[Edge], p: DVec3) -> (DVec3, DVec3) {
 	wire.iter().map(|e| e.project(p)).min_by(|(a, _), (b, _)| (*a - p).length_squared().partial_cmp(&(*b - p).length_squared()).unwrap()).unwrap_or((DVec3::ZERO, DVec3::ZERO))
 }
@@ -59,17 +57,11 @@ fn project_on_polygon_picks_nearest_edge() {
 
 #[test]
 fn project_on_bspline_converges_to_interpolant() {
-	// Periodic cubic B-spline through four XY ring points. Origin should
-	// project somewhere on the ring; its distance is roughly the ring's
-	// mean radius (≈1.0 here since all control points are unit-distant).
+	// Periodic cubic B-spline through four unit-distance XY ring points.
 	let pts = [DVec3::new(1.0, 0.0, 0.0), DVec3::new(0.0, 1.0, 0.0), DVec3::new(-1.0, 0.0, 0.0), DVec3::new(0.0, -1.0, 0.0)];
-	let e = Edge::bspline(pts.iter(), BSplineEnd::Periodic).unwrap();
+	let e = Edge::bspline(pts.iter(), Boundary::Periodic).unwrap();
 	let (cp, tg) = e.project(DVec3::ZERO);
-	// A periodic cubic B-spline interpolating 4 unit-distance points is
-	// not a perfect circle — it "cuts the corner" between knots, so the
-	// closest-to-origin point sits strictly inside the unit circle.
-	// Confirm the projection is on the curve (not at origin) and within
-	// the sensible envelope (chord midpoint = √0.5 ≈ 0.707 .. unit = 1.0).
+	// The spline cuts the corners between knots, so the closest point lies between the chord midpoint (√0.5) and the unit circle.
 	let r = cp.length();
 	assert!((0.7..=1.0).contains(&r), "radius out of envelope: {r}");
 	// Tangent is unit-length.
@@ -105,6 +97,21 @@ fn is_loop_gap_at_precision_distance() {
 	assert!(!Edge::is_loop(&open));
 	let closed = [Edge::line(a, b).unwrap(), Edge::line(b, c).unwrap(), Edge::line(c, a).unwrap()];
 	assert!(Edge::is_loop(&closed));
+}
+
+// ==================== id across transforms ====================
+
+#[test]
+fn test_rigid_transforms_keep_edge_id() {
+	let edge = Edge::circle(2.0, DVec3::Z).unwrap();
+	let id = edge.id();
+	let placed = edge.shallow().translate(DVec3::new(10.0, 0.0, 0.0)).rotate_z(std::f64::consts::FRAC_PI_2);
+	assert_eq!(id, placed.id(), "shallow / translate / rotate share the geometry");
+	assert!((placed.start_point() - DVec3::new(0.0, 12.0, 0.0)).length() < 1e-9, "the instance is placed, got {:?}", placed.start_point());
+	assert!((edge.start_point() - DVec3::new(2.0, 0.0, 0.0)).length() < 1e-9, "the original stays put");
+	assert_ne!(id, edge.scale(DVec3::ZERO, 2.0).id(), "scale rebuilds the geometry");
+	assert_ne!(id, edge.mirror(DVec3::ZERO, DVec3::X).id(), "mirror rebuilds the geometry");
+	assert_ne!(id, edge.clone().id(), "Clone deep-copies");
 }
 
 #[test]

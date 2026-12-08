@@ -17,8 +17,8 @@ cadrum is a Rust CAD crate using statically-linked, headless [OpenCASCADE][occt]
 <tr><td width='25%'><a href='#extrude'><img src='https://lzpel.github.io/cadrum/05_extrude.png' width='100%' height='auto' alt='extrude'/></a></td><td width='25%'><a href='#revolve'><img src='https://lzpel.github.io/cadrum/06_revolve.png' width='100%' height='auto' alt='revolve'/></a></td><td width='25%'><a href='#loft'><img src='https://lzpel.github.io/cadrum/07_loft.png' width='100%' height='auto' alt='loft'/></a></td><td width='25%'><a href='#sweep'><img src='https://lzpel.github.io/cadrum/08_sweep.png' width='100%' height='auto' alt='sweep'/></a></td></tr>
 <tr><th width='25%'><a href='#shell'>shell</a></th><th width='25%'><a href='#bspline'>bspline</a></th><th width='25%'><a href='#fillet'>fillet</a></th><th width='25%'><a href='#chamfer'>chamfer</a></th></tr>
 <tr><td width='25%'><a href='#shell'><img src='https://lzpel.github.io/cadrum/09_shell.png' width='100%' height='auto' alt='shell'/></a></td><td width='25%'><a href='#bspline'><img src='https://lzpel.github.io/cadrum/10_bspline.png' width='100%' height='auto' alt='bspline'/></a></td><td width='25%'><a href='#fillet'><img src='https://lzpel.github.io/cadrum/11_fillet.png' width='100%' height='auto' alt='fillet'/></a></td><td width='25%'><a href='#chamfer'><img src='https://lzpel.github.io/cadrum/12_chamfer.png' width='100%' height='auto' alt='chamfer'/></a></td></tr>
-<tr><th width='25%'><a href='#offset'>offset</a></th><th width='25%'><a href='#sew'>sew</a></th><th width='25%'><a href='#multiview'>multiview</a></th><th width='25%'></th></tr>
-<tr><td width='25%'><a href='#offset'><img src='https://lzpel.github.io/cadrum/13_offset.png' width='100%' height='auto' alt='offset'/></a></td><td width='25%'><a href='#sew'><img src='https://lzpel.github.io/cadrum/14_sew.png' width='100%' height='auto' alt='sew'/></a></td><td width='25%'><a href='#multiview'><img src='https://lzpel.github.io/cadrum/15_multiview.png' width='100%' height='auto' alt='multiview'/></a></td><td width='25%'></td></tr>
+<tr><th width='25%'><a href='#offset'>offset</a></th><th width='25%'><a href='#sew'>sew</a></th><th width='25%'><a href='#instance'>instance</a></th><th width='25%'><a href='#multiview'>multiview</a></th></tr>
+<tr><td width='25%'><a href='#offset'><img src='https://lzpel.github.io/cadrum/13_offset.png' width='100%' height='auto' alt='offset'/></a></td><td width='25%'><a href='#sew'><img src='https://lzpel.github.io/cadrum/14_sew.png' width='100%' height='auto' alt='sew'/></a></td><td width='25%'><a href='#instance'><img src='https://lzpel.github.io/cadrum/15_instance.png' width='100%' height='auto' alt='instance'/></a></td><td width='25%'><a href='#multiview'><img src='https://lzpel.github.io/cadrum/16_multiview.png' width='100%' height='auto' alt='multiview'/></a></td></tr>
 </table>
 
 <!--*GALLERY*-->
@@ -57,7 +57,7 @@ Add this to your `Cargo.toml`:
 cadrum = "^0.9"
 ```
 
-`cargo build` automatically downloads a prebuilt OCCT 8.0.1 binary for these targets:
+`cargo build` automatically downloads a prebuilt OCCT 8.0.2 binary for these targets:
 
 | | Target | Prebuilt OCCT |
 |--|--------|----------|
@@ -93,7 +93,7 @@ call (e.g. from a `#[wasm_bindgen(start)]` function) — otherwise OCCT's C++ co
 never run and the call traps:
 
 ```rust,ignore
-cadrum::__anchor_wasi_stub();
+cadrum::wasi_stub_anchor();
 unsafe extern "C" {
     fn __wasm_call_ctors();
 }
@@ -173,7 +173,7 @@ fn main() -> Result<(), cadrum::Error> {
 
 	let solids = [Solid::cube(DVec3::ZERO, DVec3::new(10.0, 20.0, 30.0)).color("#4a90d9"), Solid::cylinder(8.0, DVec3::Z * 30.0).translate(DVec3::X * 30.0).color("#e67e22"), Solid::sphere(8.0).translate(DVec3::X * 60.0 + DVec3::Z * 15.0).color("#2ecc71"), Solid::cone(8.0, 1.0, DVec3::Z * 30.0).translate(DVec3::X * 90.0).color("#e74c3c"), Solid::torus(12.0, 4.0, DVec3::Z).translate(DVec3::X * 130.0 + DVec3::Z * 15.0).color("#9b59b6")];
 
-	Solid::write_step(&solids, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&solids, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&solids, Default::default())?;
 	let scene = mesh.scene(Default::default());
@@ -213,12 +213,12 @@ fn main() -> Result<(), cadrum::Error> {
 
 	// 0. Original: read colored_box.step
 	let manifest_dir = env!("CARGO_MANIFEST_DIR");
-	let original = Solid::read_step(&mut std::fs::File::open(format!("{manifest_dir}/steps/colored_box.step")).expect("open file"))?;
+	let original = Solid::read_step(&mut std::fs::File::open(format!("{manifest_dir}/steps/colored_box.step")).expect("open file"), Default::default())?;
 
 	// 1. STEP round-trip: rotate 30° → write → read
 	let a_written: Vec<Solid> = original.clone().into_iter().map(|s| s.rotate_x(FRAC_PI_8)).collect();
-	Solid::write_step(&a_written, &mut std::fs::File::create(&step_path).expect("create file"))?;
-	let a = Solid::read_step(&mut std::fs::File::open(&step_path).expect("open file"))?;
+	Solid::write_step(&a_written, &mut std::fs::File::create(&step_path).expect("create file"), Default::default())?;
+	let a = Solid::read_step(&mut std::fs::File::open(&step_path).expect("open file"), Default::default())?;
 
 	// 2. BRep round-trip: rotate another 30° → write → read
 	let b_written: Vec<Solid> = a.clone().into_iter().map(|s| s.rotate_x(FRAC_PI_8)).collect();
@@ -286,7 +286,7 @@ fn main() -> Result<(), cadrum::Error> {
 		base.clone().color("#e74c3c").mirror(DVec3::ZERO, DVec3::Z).translate(DVec3::X * 160.0),
 	];
 
-	Solid::write_step(&solids, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&solids, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&solids, Default::default())?;
 	let scene = mesh.scene(Default::default());
@@ -346,7 +346,7 @@ fn main() -> Result<(), cadrum::Error> {
 
 	let shapes = [union.translate(DVec3::X * 0.0), subtract.translate(DVec3::X * 40.0), intersect.translate(DVec3::X * 80.0), sum.translate(DVec3::X * 20.0 + DVec3::Y * 40.0), product.translate(DVec3::X * 60.0 + DVec3::Y * 40.0)];
 
-	Solid::write_step(&shapes, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&shapes, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&shapes, Default::default())?;
 	let scene = mesh.scene(cadrum::SceneOption { view: DVec3::new(1.0, 1.0, 2.0), ..Default::default() });
@@ -376,29 +376,28 @@ cargo run --example 05_extrude
 ```rust,no_run
 //! Demo of `Solid::extrude`: push a closed 2D profile along a direction vector.
 
-use cadrum::{BSplineEnd, DVec3, Edge, Error, Solid};
+use cadrum::{Boundary, DVec3, Edge, Error, Solid};
 
-/// Circle extruded at a steep angle → oblique cylinder.
+// Circle extruded at a steep angle → oblique cylinder.
 fn build_oblique_cylinder() -> Result<Solid, Error> {
 	let profile = [Edge::circle(3.0, DVec3::Z)?];
 	Solid::extrude(&profile, DVec3::new(-4.0, -6.0, 8.0))
 }
 
-/// L-shaped polygon → L-beam.
+// L-shaped polygon → L-beam.
 fn build_l_beam() -> Result<Solid, Error> {
 	let profile = Edge::polygon(&[DVec3::new(0.0, 0.0, 0.0), DVec3::new(4.0, 0.0, 0.0), DVec3::new(4.0, 1.0, 0.0), DVec3::new(1.0, 1.0, 0.0), DVec3::new(1.0, 3.0, 0.0), DVec3::new(0.0, 3.0, 0.0)])?;
 	Solid::extrude(&profile, DVec3::Z * 12.0)
 }
 
-/// Square plate with a round bore: `Edge::loops` splits the profile, the first
-/// loop bounds the solid and the second becomes the hole.
+// Square plate with a round bore: `Edge::loops` splits the profile into the outer loop and the hole.
 fn build_plate_with_bore() -> Result<Solid, Error> {
 	let outer = Edge::polygon(&[DVec3::new(-4.0, -3.0, 0.0), DVec3::new(4.0, -3.0, 0.0), DVec3::new(4.0, 3.0, 0.0), DVec3::new(-4.0, 3.0, 0.0)])?;
 	let bore = Edge::circle(1.5, DVec3::Z)?;
 	Solid::extrude(&[outer, vec![bore]].concat(), DVec3::Z * 2.0)
 }
 
-/// Heart-shaped BSpline profile extruded along Z.
+// Heart-shaped BSpline profile extruded along Z.
 fn build_heart() -> Result<Solid, Error> {
 	let profile = [Edge::bspline(
 		&[
@@ -411,7 +410,7 @@ fn build_heart() -> Result<Solid, Error> {
 			DVec3::new(-4.0, 1.5, 0.0),
 			DVec3::new(-2.0, -1.5, 0.0),
 		],
-		BSplineEnd::Periodic,
+		Boundary::Periodic,
 	)?];
 	Solid::extrude(&profile, DVec3::Z * 7.0)
 }
@@ -420,7 +419,7 @@ fn main() -> Result<(), Error> {
 	let example_name = std::path::Path::new(file!()).file_stem().unwrap().to_str().unwrap();
 	let result = [build_oblique_cylinder()?.color("#f1c8b0").translate(DVec3::X * 10.0), build_l_beam()?.color("#b0f1c8").translate(DVec3::X * 20.0), build_heart()?.color("#f1b0b0").translate(DVec3::X * 30.0), build_plate_with_bore()?.color("#d4b0f1").translate(DVec3::X * 40.0)];
 
-	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&result, Default::default())?;
 	let scene = mesh.scene(Default::default());
@@ -458,29 +457,29 @@ cargo run --example 06_revolve
 use cadrum::{DVec3, Edge, Error, Solid};
 use std::f64::consts::TAU;
 
-/// Rectangle `x ∈ [x0, x1]`, `z ∈ [z0, z1]` in the XZ plane, the plane that contains the Z axis.
+// Rectangle `x ∈ [x0, x1]`, `z ∈ [z0, z1]` in the XZ plane, the plane that contains the Z axis.
 fn rect(x0: f64, x1: f64, z0: f64, z1: f64) -> Result<Vec<Edge>, Error> {
 	Edge::polygon(&[DVec3::new(x0, 0.0, z0), DVec3::new(x1, 0.0, z0), DVec3::new(x1, 0.0, z1), DVec3::new(x0, 0.0, z1)])
 }
 
-/// Full turn → pipe (simplest revolve).
+// Full turn → pipe (simplest revolve).
 fn build_pipe() -> Result<Solid, Error> {
 	Solid::revolve(&rect(3.0, 5.0, 0.0, 4.0)?, DVec3::ZERO, DVec3::Z, TAU)
 }
 
-/// Half disc about its diameter → sphere. The straight edge lies on the axis.
+// Half disc about its diameter → sphere. The straight edge lies on the axis.
 fn build_sphere() -> Result<Solid, Error> {
 	let r = 3.0;
 	let profile = [Edge::arc_3pts(DVec3::new(0.0, 0.0, -r), DVec3::new(r, 0.0, 0.0), DVec3::new(0.0, 0.0, r))?, Edge::line(DVec3::new(0.0, 0.0, r), DVec3::new(0.0, 0.0, -r))?];
 	Solid::revolve(&profile, DVec3::ZERO, DVec3::Z, TAU)
 }
 
-/// Three quarters of a turn → open ring segment.
+// Three quarters of a turn → open ring segment.
 fn build_partial() -> Result<Solid, Error> {
 	Solid::revolve(&rect(3.0, 5.0, 0.0, 4.0)?, DVec3::ZERO, DVec3::Z, TAU * 0.75)
 }
 
-/// Rectangle with a circular hole: the hole sweeps into a toroidal channel inside the ring.
+// Rectangle with a circular hole: the hole sweeps into a toroidal channel inside the ring.
 fn build_channel() -> Result<Solid, Error> {
 	let hole = Edge::circle(1.0, DVec3::Y)?.translate(DVec3::new(4.0, 0.0, 2.0));
 	Solid::revolve(&[rect(2.0, 6.0, 0.0, 4.0)?, vec![hole]].concat(), DVec3::ZERO, DVec3::Z, -TAU * 0.6)
@@ -489,7 +488,7 @@ fn build_channel() -> Result<Solid, Error> {
 fn main() -> Result<(), Error> {
 	let example_name = std::path::Path::new(file!()).file_stem().unwrap().to_str().unwrap();
 	let result = [build_pipe()?.color("#b0d4f1"), build_sphere()?.color("#f1c8b0").translate(DVec3::X * 14.0), build_partial()?.color("#b0f1c8").translate(DVec3::X * 28.0), build_channel()?.color("#d4b0f1").translate(DVec3::X * 42.0)];
-	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 	let mesh = Solid::mesh(&result, Default::default())?;
 	let scene = mesh.scene(Default::default());
 	scene.write_svg(&mut std::fs::File::create(format!("{example_name}.svg")).unwrap())?;
@@ -522,16 +521,16 @@ cargo run --example 07_loft
 //! - **Tilted**: three non-parallel circular sections → twisted loft
 //! - **Wing**: three NACA0012 sections lofted with `ruled=true` (straight ruled panels between sections — the sheet-metal / developable variant)
 
-use cadrum::{BSplineEnd, DVec2, DVec3, Edge, Error, Solid};
+use cadrum::{Boundary, DVec2, DVec3, Edge, Error, Solid};
 
-/// Two circles → frustum (minimal loft example).
+// Two circles → frustum (minimal loft example).
 fn build_frustum() -> Result<Solid, Error> {
 	let lower = [Edge::circle(3.0, DVec3::Z)?];
 	let upper = [Edge::circle(1.5, DVec3::Z)?.translate(DVec3::Z * 8.0)];
 	Ok(Solid::loft(&[lower, upper], false)?.color("#cd853f"))
 }
 
-/// Square polygon → circle (2-section morph loft).
+// Square polygon → circle (2-section morph loft).
 fn build_morph() -> Result<Solid, Error> {
 	let r = 2.5;
 	let square = Edge::polygon(&[DVec3::new(-r, -r, 0.0), DVec3::new(r, -r, 0.0), DVec3::new(r, r, 0.0), DVec3::new(-r, r, 0.0)])?;
@@ -540,7 +539,7 @@ fn build_morph() -> Result<Solid, Error> {
 	Ok(Solid::loft([square.as_slice(), std::slice::from_ref(&circle)], false)?.color("#808000"))
 }
 
-/// Three non-parallel circular sections → twisted loft.
+// Three non-parallel circular sections → twisted loft.
 fn build_tilted() -> Result<Solid, Error> {
 	let bottom = [Edge::circle(2.5, DVec3::Z)?];
 	let mid = [Edge::circle(2.0, DVec3::new(0.3, 0.0, 1.0).normalize())?.translate(DVec3::X + DVec3::Z * 5.0)];
@@ -549,10 +548,7 @@ fn build_tilted() -> Result<Solid, Error> {
 	Ok(Solid::loft(&[bottom, mid, top], false)?.color("#4682b4"))
 }
 
-/// NACA0012-like airfoil section points (unit chord, 2D: x = chord, y = thickness).
-/// Cosine spacing walks TE → upper → LE → lower → TE, returning a closed loop
-/// with the TE point duplicated at the end (a closed section with a sharp TE,
-/// interpolated as a NotAKnot open curve).
+// NACA0012-like airfoil section (unit chord): cosine spacing walks TE → upper → LE → lower → TE, a closed loop with a sharp TE.
 fn naca_points(n: usize) -> Vec<DVec2> {
 	let half = |x: f64| 5.0 * 0.12 * (0.2969 * x.sqrt() - 0.1260 * x - 0.3516 * x * x + 0.2843 * x.powi(3) - 0.1036 * x.powi(4));
 	let upper: Vec<DVec2> = (0..=n)
@@ -570,14 +566,14 @@ fn naca_points(n: usize) -> Vec<DVec2> {
 	[upper, lower].concat()
 }
 
-/// Three NACA sections → tapered wing, lofted with `ruled=true` (straight panels).
+// Three NACA sections → tapered wing, lofted with `ruled=true` (straight panels).
 fn build_wing(scale: f64) -> Result<Solid, Error> {
 	let stations = [(1.0, 0.0), (0.6, 1.0), (0.5, 2.0)];
 	let sections: Vec<[Edge; 1]> = stations
 		.iter()
 		.map(|&(c, z)| {
 			let points: Vec<DVec3> = naca_points(60).into_iter().map(|p| DVec3::new(c * p.x, c * p.y, z) * scale).collect();
-			[Edge::bspline(&points, BSplineEnd::NotAKnot).expect("NACA bspline section")]
+			[Edge::bspline(&points, Boundary::NotAKnot).expect("NACA bspline section")]
 		})
 		.collect();
 	Ok(Solid::loft(&sections, true)?.color("silver"))
@@ -593,7 +589,7 @@ fn main() -> Result<(), Error> {
 
 	let result = [frustum, morph, tilted, wing];
 
-	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&result, Default::default())?;
 	let scene = mesh.scene(Default::default());
@@ -623,7 +619,7 @@ cargo run --example 08_sweep
 ```rust,no_run
 //! Sweep showcase: M2 screw (helix spine) + U-shaped pipe (line+arc+line spine)
 //!
-//! `ProfileOrient` controls how the profile is oriented as it travels along the spine:
+//! `Frame` controls how the profile is oriented as it travels along the spine:
 //!
 //! - `Fixed`: profile is parallel-transported without rotating. Cross-sections
 //!   stay parallel to the starting orientation. Suited for straight extrusions;
@@ -641,7 +637,7 @@ cargo run --example 08_sweep
 //!   toward a parallel auxiliary spine. Arbitrary twist control — e.g. a
 //!   helical `aux_spine` on a straight `spine` produces a twisted ribbon.
 
-use cadrum::{BSplineEnd, DQuat, DVec3, Edge, Error, ProfileOrient, Solid};
+use cadrum::{Boundary, DQuat, DVec3, Edge, Error, Frame, Solid};
 
 // ==================== Component 1: M2 ISO screw ====================
 
@@ -664,11 +660,9 @@ fn build_m2_screw() -> Result<Solid, Error> {
 	let profile: Vec<Edge> = profile.into_iter().map(|e| e.align_z(helix.start_tangent(), helix.start_point()).translate(helix.start_point())).collect();
 
 	// Sweep along the helix. Up(+Z) ≡ Torsion for a helix and yields a correct thread.
-	let thread = Solid::sweep(&profile, &[helix], ProfileOrient::Up(DVec3::Z))?;
+	let thread = Solid::sweep(&profile, &[helix], Frame::Up(DVec3::Z))?;
 
-	// Reconstruct the ISO 68-1 basic profile (trapezoid) from the sharp triangle:
-	//   union(shaft) fills the bottom H/4 → P/4-wide flat at the root
-	//   intersect(crest) trims the top H/8 → P/8-wide flat at the crest
+	// Reconstruct the ISO 68-1 basic profile from the sharp triangle: union(shaft) flattens the root (P/4 wide), intersect(crest) the crest (P/8 wide).
 	let shaft = Solid::cylinder(r - r_delta * 6.0 / 8.0, DVec3::Z * h_thread);
 	let crest = Solid::cylinder(r - r_delta / 8.0, DVec3::Z * h_thread);
 	let thread_shaft: Solid = ((&thread + &shaft) * &crest).build()?;
@@ -700,13 +694,10 @@ fn build_u_pipe() -> Result<Solid, Error> {
 	let bend = Edge::arc_3pts(b, arc_mid, c)?;
 	let down_leg = Edge::line(c, d)?;
 
-	// Circular profile in XY (normal +Z) translated to the spine start `a`.
-	// Spine tangent at `a` is +Z, so the XY-plane circle is already aligned.
+	// Circular profile in XY at the spine start `a`, where the spine tangent is +Z.
 	let profile = Edge::circle(pipe_radius, DVec3::Z)?.translate(a);
 
-	// Up(+Y) fixes the binormal to the path-plane normal, avoiding Frenet
-	// degeneracy on the straight segments.
-	let pipe = Solid::sweep(&[profile], &[up_leg, bend, down_leg], ProfileOrient::Torsion)?;
+	let pipe = Solid::sweep(&[profile], &[up_leg, bend, down_leg], Frame::Torsion)?;
 	Ok(pipe.translate(DVec3::X * 6.0).color("blue"))
 }
 
@@ -718,11 +709,11 @@ fn build_moebius(r: f64) -> Result<Solid, Error> {
 		[rz * p, rz * (p + ry * d)]
 	};
 	let ring: [[DVec3; 2]; N] = std::array::from_fn(|i| phi(i as f64 / N as f64 * std::f64::consts::TAU));
-	let spine = Edge::bspline(&(ring.map(|v| v[0])), BSplineEnd::Periodic)?;
-	let aux = Edge::bspline(&(ring.map(|v| v[1])), BSplineEnd::Periodic)?;
+	let spine = Edge::bspline(&(ring.map(|v| v[0])), Boundary::Periodic)?;
+	let aux = Edge::bspline(&(ring.map(|v| v[1])), Boundary::Periodic)?;
 	let profile = Edge::polygon(&[DVec3::new(-0.3, -0.3, 0.0), DVec3::new(0.5, -0.5, 0.0), DVec3::new(0.3, 0.3, 0.0), DVec3::new(-0.3, 0.3, 0.0)])?;
 	let profile: Vec<Edge> = profile.into_iter().map(|e| e.align_z(spine.start_tangent(), DVec3::Y).translate(spine.start_point())).collect();
-	let band = Solid::sweep(&profile, &[spine], ProfileOrient::Auxiliary(&[aux]))?;
+	let band = Solid::sweep(&profile, &[spine], Frame::Auxiliary(&[aux]))?;
 	Ok(band.align_z(DVec3::X, DVec3::Z).translate(DVec3::X * 12.0 + DVec3::Z * r).color("#2ebc71"))
 }
 
@@ -730,7 +721,7 @@ fn main() -> Result<(), Error> {
 	let example_name = std::path::Path::new(file!()).file_stem().unwrap().to_str().unwrap();
 	let all = [build_m2_screw()?, build_u_pipe()?, build_moebius(3.)?];
 
-	Solid::write_step(&all, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&all, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	// Helical threads have dense hidden lines that clutter the output; disable them.
 	let mesh = Solid::mesh(&all, Default::default())?;
@@ -785,10 +776,7 @@ fn halved_shelled_torus(thickness: f64) -> Result<Solid, Error> {
 	let torus = Solid::torus(6.0, 2.0, DVec3::Y);
 	// Bisect with Y=0 half-space (normal +Y): keep the +Y half of the ring — always 1 solid.
 	let cutter = Solid::half_space(DVec3::ZERO, -DVec3::Z);
-	// `iter_history()` yields [post_id, src_id] pairs for every result face.
-	// Filter to those whose src_id is one of the cutter's faces, then collect
-	// their post_ids — these are the planar cut faces in the result that we
-	// want to use as shell openings.
+	// Result faces whose `iter_history()` source is a cutter face are the planar cut faces, used as shell openings.
 	let cutter_face_ids: std::collections::HashSet<u64> = cutter.iter_face().map(|f| f.id()).collect();
 	let half: Solid = (&torus * &cutter).build()?;
 	let from_cutter: std::collections::HashSet<u64> = half.iter_history().filter_map(|[post, src]| cutter_face_ids.contains(&src).then_some(post)).collect();
@@ -800,10 +788,9 @@ fn main() -> Result<(), Error> {
 
 	let result = [hollow_cube()?.color("#d0a878"), sealed_cube()?.color("#6fbf73").translate(DVec3::Y * 10.0), halved_shelled_torus(1.0)?.color("#ff5e00").translate(DVec3::X * 18.0), halved_shelled_torus(-1.0)?.color("#0052ff").translate(DVec3::X * 18.0 + DVec3::Y * 10.0)];
 
-	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
-	// Isometric view from (1, 1, 2) with shading so the cavity depth reads
-	// naturally.
+	// Isometric view from (1, 1, 2), shaded so the cavity depth reads.
 	let mesh = Solid::mesh(&result, Default::default())?;
 	let scene = mesh.scene(cadrum::SceneOption { view: DVec3::new(1.0, 1.0, 2.0), shading: true, ..Default::default() });
 	scene.write_svg(&mut std::fs::File::create(format!("{example_name}.svg")).unwrap())?;
@@ -830,14 +817,7 @@ cargo run --example 10_bspline
 ```
 
 ```rust,no_run
-// 2 field-period stellarator-like torus.
-// `Solid::bspline` is fed a 2D control-point grid to build a periodic B-spline solid.
-// Every variation below is invariant under phi → phi+π (or shifts by a multiple
-// of 2π), so the resulting shape has 180° rotational symmetry around the Z axis:
-//   a(phi)       = 1.8 + 0.6 * sin(2φ)      radial semi-axis
-//   b(phi)       = 1.0 + 0.4 * cos(2φ)      Z semi-axis
-//   psi(phi)     = 2 * phi                  cross-section twist (2 turns per loop)
-//   z_shift(phi) = 1.0 * sin(2φ)            vertical undulation
+// 2 field-period stellarator-like torus: every variation in `point` is invariant under phi → phi+π, giving 180° rotational symmetry around Z.
 use cadrum::{DQuat, DVec3, Solid};
 use std::f64::consts::TAU;
 const M: usize = 48; // toroidal (U) — must be even for 180° symmetry
@@ -870,7 +850,7 @@ fn main() -> Result<(), cadrum::Error> {
 	let plasma = Solid::bspline(M, N, true, true, point).expect("2-period bspline torus should succeed");
 	let objects = [plasma.color("cyan")];
 
-	Solid::write_step(&objects, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&objects, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&objects, Default::default())?;
 	let scene = mesh.scene(cadrum::SceneOption { view: DVec3::new(0.05, 0.05, 1.0), up: DVec3::Y, hidden_edges: false, shading: true });
@@ -932,7 +912,7 @@ fn main() -> Result<(), Error> {
 
 	let result = [rounded_cube(8.0)?.color("#d0a878"), soft_top_cube(8.0)?.color("#6fbf73").translate(DVec3::X * 12.0), coin(4.0, 2.0)?.color("#0052ff").translate(DVec3::X * 24.0)];
 
-	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&result, Default::default())?;
 	let scene = mesh.scene(cadrum::SceneOption { view: DVec3::new(1.0, 1.0, 2.0), shading: true, ..Default::default() });
@@ -994,7 +974,7 @@ fn main() -> Result<(), Error> {
 
 	let result = [beveled_cube(8.0)?.color("#d0a878"), beveled_top_cube(8.0)?.color("#6fbf73").translate(DVec3::X * 12.0), beveled_coin(4.0, 2.0)?.color("#0052ff").translate(DVec3::X * 24.0)];
 
-	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&result, Default::default())?;
 	let scene = mesh.scene(cadrum::SceneOption { view: DVec3::new(1.0, 1.0, 2.0), shading: true, ..Default::default() });
@@ -1038,7 +1018,7 @@ fn main() -> Result<(), cadrum::Error> {
 	let shrunk = part.offset(-3.0, part.iter_face())?.translate(DVec3::X * 50.0).color("#2ecc71");
 
 	let solids = [grown, part, shrunk];
-	Solid::write_step(&solids, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&solids, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 
 	let mesh = Solid::mesh(&solids, Default::default())?;
 	let scene = mesh.scene(Default::default());
@@ -1075,7 +1055,7 @@ cargo run --example 14_sew
 use cadrum::{DVec3, Edge, Error, Face, SceneOption, Solid, Surface, SurfaceKind};
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_8};
 
-/// Regular tetrahedron on every other corner of `[-a, a]³`, its faces sharing the six lines between them.
+// Regular tetrahedron on every other corner of `[-a, a]³`, its faces sharing the six lines between them.
 fn sew_tetrahedron(a: f64) -> Result<Solid, Error> {
 	let cube: [DVec3; 8] = std::array::from_fn(|i| DVec3::new(if i & 1 != 0 { a } else { -a }, if i & 2 != 0 { a } else { -a }, if i & 4 != 0 { a } else { -a }));
 	let pairs = [(0, 3), (0, 6), (0, 5), (3, 6), (3, 5), (6, 5)];
@@ -1090,7 +1070,7 @@ fn sew_tetrahedron(a: f64) -> Result<Solid, Error> {
 	Solid::sew(&faces, 1e-6)
 }
 
-/// Sphere of radius `r` drilled through along Z, leaving a ring of height `h`.
+// Sphere of radius `r` drilled through along Z, leaving a ring of height `h`.
 fn sew_napkin_ring() -> Result<Solid, Error> {
 	let (r, h) = (3.0_f64, 4.0);
 	let rho = (r * r - h * h / 4.0).sqrt();
@@ -1101,7 +1081,7 @@ fn sew_napkin_ring() -> Result<Solid, Error> {
 	Solid::sew([&band, &hole], 1e-6)
 }
 
-/// Upside-down cone of height `h` from the apex at the origin, with a scoop whose center hangs `d` below the rim.
+// Upside-down cone of height `h` from the apex at the origin, with a scoop whose center hangs `d` below the rim.
 fn sew_ice_cream_cone() -> Result<Solid, Error> {
 	let (h, phi, d) = (6.0_f64, FRAC_PI_8, 1.5_f64);
 	let rim = h * phi.tan();
@@ -1114,7 +1094,7 @@ fn sew_ice_cream_cone() -> Result<Solid, Error> {
 fn main() -> Result<(), Error> {
 	let example_name = std::path::Path::new(file!()).file_stem().unwrap().to_str().unwrap();
 	let result = [sew_tetrahedron(2.0)?.color("#b0d4f1").rotate_z(FRAC_PI_2), sew_napkin_ring()?.color("#f1c8b0").translate(DVec3::X * 10.0), sew_ice_cream_cone()?.color("#b0f1c8").translate(DVec3::new(20.0, 0.0, 5.2))];
-	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap())?;
+	Solid::write_step(&result, &mut std::fs::File::create(format!("{example_name}.step")).unwrap(), Default::default())?;
 	let mesh = Solid::mesh(&result, Default::default())?;
 	let scene = mesh.scene(SceneOption { view: DVec3::X + DVec3::Y + DVec3::Z * 1.5, ..Default::default() });
 	scene.write_svg(&mut std::fs::File::create(format!("{example_name}.svg")).unwrap())?;
@@ -1131,12 +1111,83 @@ Output: [14_sew.png](https://lzpel.github.io/cadrum/14_sew.png) | [14_sew.step](
 
 <img src='https://lzpel.github.io/cadrum/14_sew.svg' alt='14_sew' width='360'/>
 
+#### Instance
+
+Wire-bonded IC package: one lead, one bond pad and one gold wire, each placed 128 times with `shallow`, so the STEP file stores three small definitions instead of 384 bodies.
+
+```sh
+cargo run --example 15_instance
+```
+
+```rust,no_run
+//! Wire-bonded IC package: one lead, one bond pad and one gold wire, each placed 128 times with `shallow`, so the STEP file stores three small definitions instead of 384 bodies.
+
+use cadrum::{Boundary, DVec3, Edge, Error, Frame, SceneOption, Solid, Step, Tessellation, WriteAssembly};
+use std::f64::consts::FRAC_PI_2;
+
+const PER_SIDE: usize = 32;
+const PITCH: f64 = 0.16;
+const DIE_TOP: f64 = 0.45;
+const LEAD_TOP: f64 = 0.15;
+
+// One gold wire on the +X side: a ball on the die pad, a loop, and a stitch on the lead.
+fn wire() -> Result<Solid, Error> {
+	let radius = 0.03;
+	let ball = DVec3::new(2.85, 0.0, DIE_TOP + 0.02);
+	let stitch = DVec3::new(4.15, 0.0, LEAD_TOP + radius);
+	// Straight up off the ball, over the top of the loop, then a shallow landing on the lead.
+	let spine = Edge::bspline(&[ball, DVec3::new(2.9, 0.0, 0.68), DVec3::new(3.2, 0.0, 0.78), DVec3::new(3.75, 0.0, 0.55), stitch], Boundary::Clamped { start: DVec3::Z, end: DVec3::new(1.0, 0.0, -0.4) })?;
+	let profile = Edge::circle(radius, DVec3::Z)?.translate(ball);
+	let loop_ = Solid::sweep(&[profile], &[spine], Frame::Up(DVec3::Y))?;
+	let ball = Solid::cylinder(0.05, DVec3::Z * 0.03).translate(ball - DVec3::Z * 0.02);
+	Ok((&loop_ + &ball).build()?.color("#d4af37"))
+}
+
+fn main() -> Result<(), Error> {
+	let example_name = std::path::Path::new(file!()).file_stem().unwrap().to_str().unwrap();
+
+	// ── Bodies that appear once ──────────────────────────────────────────
+	let paddle = Solid::cube(DVec3::new(-3.5, -3.5, 0.0), DVec3::new(3.5, 3.5, LEAD_TOP)).color("#b87333");
+	let die = Solid::cube(DVec3::new(-3.0, -3.0, LEAD_TOP), DVec3::new(3.0, 3.0, DIE_TOP)).color("#2b2b33");
+
+	// ── Definitions, modelled once on the +X side ────────────────────────
+	let lead = Solid::cube(DVec3::new(3.9, -0.045, 0.0), DVec3::new(5.4, 0.045, LEAD_TOP)).color("#b87333");
+	let pad = Solid::cube(DVec3::new(2.78, -0.065, DIE_TOP), DVec3::new(2.92, 0.065, DIE_TOP + 0.005)).color("#c0c0c0");
+	let wire = wire()?;
+
+	// ── Instances: `shallow` shares the geometry and translate/rotate keep it shared, so a placement costs one transform ─
+	let placements: Vec<(f64, f64)> = (0..4).flat_map(|side| (0..PER_SIDE).map(move |i| ((i as f64 - (PER_SIDE - 1) as f64 / 2.0) * PITCH, side as f64 * FRAC_PI_2))).collect();
+	let place = |proto: &Solid| -> Vec<Solid> { placements.iter().map(|&(offset, angle)| proto.shallow().translate(DVec3::Y * offset).rotate_z(angle)).collect() };
+
+	let solids: Vec<Solid> = [paddle, die].into_iter().chain(place(&lead)).chain(place(&pad)).chain(place(&wire)).collect();
+
+	// The same solids twice: every body spelled out, and each shared body written once and placed.
+	Solid::write_step(&solids, &mut std::fs::File::create(format!("{example_name}.flat.step")).unwrap(), Step { assembly: WriteAssembly::Off, ..Default::default() })?;
+	Solid::write_step(&solids, &mut std::fs::File::create(format!("{example_name}.asem.step")).unwrap(), Step { assembly: WriteAssembly::Auto, ..Default::default() })?;
+
+	// An absolute deflection: the default is relative to each edge, far too fine for 128 thin wires.
+	let mesh = Solid::mesh(&solids, Tessellation { deflection_linear: 0.02, deflection_angular: 1.2, relative_linear: false })?;
+	let scene = mesh.scene(SceneOption { hidden_edges: false, ..Default::default() });
+	scene.write_svg(&mut std::fs::File::create(format!("{example_name}.svg")).unwrap())?;
+	scene.write_png([1280, 960], &mut std::fs::File::create(format!("{example_name}.png")).unwrap())?;
+	mesh.write_gltf_binary(&mut std::fs::File::create(format!("{example_name}.glb")).unwrap())?;
+
+	println!("wrote {example_name}.flat.step / {example_name}.asem.step / {example_name}.svg / {example_name}.png");
+	Ok(())
+}
+
+```
+
+Output: [15_instance.png](https://lzpel.github.io/cadrum/15_instance.png) | [15_instance.asem.step](https://lzpel.github.io/cadrum/15_instance.asem.step) | [15_instance.flat.step](https://lzpel.github.io/cadrum/15_instance.flat.step) | [15_instance.glb](https://lzpel.github.io/cadrum/15_instance.glb) | [15_instance.svg](https://lzpel.github.io/cadrum/15_instance.svg)
+
+<img src='https://lzpel.github.io/cadrum/15_instance.svg' alt='15_instance' width='360'/>
+
 #### Multiview
 
 Fixed 4-view multiview PNG for LLM-driven design loops.
 
 ```sh
-cargo run --example 15_multiview
+cargo run --example 16_multiview
 ```
 
 ```rust,no_run
@@ -1154,8 +1205,7 @@ fn main() -> Result<(), cadrum::Error> {
 
 	let block = Solid::cube(DVec3::ZERO, DVec3::new(40.0, 30.0, 20.0)).translate(-DVec3::new(20.0, 15.0, 10.0));
 	let hole = Solid::cylinder(5.0, DVec3::Z * 30.0).translate(-DVec3::Z * 15.0);
-	// Axis-orientation check: carve only the +X+Y+Z corner with a sphere.
-	// Which corner the notch appears in on each panel uniquely confirms the gnomon's direction.
+	// Carve only the +X+Y+Z corner: the notch's corner in each panel confirms the gnomon's direction.
 	let corner_cut = Solid::sphere(10.0).translate(DVec3::new(20.0, 15.0, 10.0));
 	let part: Solid = (&block - &hole - &corner_cut).build()?;
 
@@ -1170,9 +1220,9 @@ fn main() -> Result<(), cadrum::Error> {
 
 ```
 
-Output: [15_multiview.png](https://lzpel.github.io/cadrum/15_multiview.png) | [15_multiview.glb](https://lzpel.github.io/cadrum/15_multiview.glb) | [15_multiview.stl](https://lzpel.github.io/cadrum/15_multiview.stl)
+Output: [16_multiview.png](https://lzpel.github.io/cadrum/16_multiview.png) | [16_multiview.glb](https://lzpel.github.io/cadrum/16_multiview.glb) | [16_multiview.stl](https://lzpel.github.io/cadrum/16_multiview.stl)
 
-<img src='https://lzpel.github.io/cadrum/15_multiview.png' alt='15_multiview' width='360'/>
+<img src='https://lzpel.github.io/cadrum/16_multiview.png' alt='16_multiview' width='360'/>
 
 <!--*EXAMPLES*-->
 

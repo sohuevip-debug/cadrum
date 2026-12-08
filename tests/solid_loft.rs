@@ -14,15 +14,15 @@
 //! Gauss 積分次数が頭打ちになり、この種の断面で ~13% 過小評価するため
 //! (mesh 体積・折れ線 shoelace 面積とは互いに <0.1% で一致する)。
 
-use cadrum::{BSplineEnd, Edge, Error, Solid, Tessellation};
+use cadrum::{Boundary, Edge, Error, Solid, Tessellation};
 use glam::DVec3;
 use std::f64::consts::PI;
 
-/// solid を out/ 以下に SVG, STL, STEP で書き出す。
+// solid を out/ 以下に SVG, STL, STEP で書き出す。
 fn write_outputs(solids: &[Solid], name: &str) {
 	std::fs::create_dir_all("out").unwrap();
 	let mut f = std::fs::File::create(format!("out/{name}.step")).unwrap();
-	cadrum::Solid::write_step(solids, &mut f).expect("step write");
+	cadrum::Solid::write_step(solids, &mut f, Default::default()).expect("step write");
 	let mut f = std::fs::File::create(format!("out/{name}.stl")).unwrap();
 	cadrum::Solid::mesh(solids, cadrum::Tessellation { deflection_linear: 0.1, relative_linear: false, ..Default::default() }).and_then(|m| m.write_stl(&mut f)).expect("stl write");
 	let mut f = std::fs::File::create(format!("out/{name}.svg")).unwrap();
@@ -101,11 +101,7 @@ fn test_loft_04_closure_iterator_form() {
 
 // ==================== ruled / smooth 補間 (NACA 断面) ヘルパ ====================
 
-/// NACA0012 風の閉じた翼型断面点列 (chord `c`、断面は XY 平面、スパン方向 z)。
-/// cosine spacing で TE → 上面 → LE → 下面 → TE と一周し、TE 点を末尾で
-/// 重複させる: NotAKnot 開曲線として補間すると「TE に C⁰ コーナーを持つ
-/// 閉曲線」になる (鋭い TE を periodic C² で補間するとコーナーで
-/// オーバーシュートして自己交差するため、periodic は使わない)。
+// NACA0012 風の閉じた翼型断面点列 (chord `c`、スパン方向 z)。TE 点を末尾で重複させ NotAKnot 開曲線で補間する: periodic C² は鋭い TE でオーバーシュートして自己交差する。
 fn naca_points(c: f64, z: f64, n: usize) -> Vec<DVec3> {
 	let half_thickness = |x: f64| -> f64 { 5.0 * 0.12 * (0.2969 * x.sqrt() - 0.1260 * x - 0.3516 * x * x + 0.2843 * x.powi(3) - 0.1036 * x.powi(4)) };
 	let mut pts = Vec::new();
@@ -120,7 +116,7 @@ fn naca_points(c: f64, z: f64, n: usize) -> Vec<DVec3> {
 	pts
 }
 
-/// 閉多角形 (XY 平面) の shoelace 面積。
+// 閉多角形 (XY 平面) の shoelace 面積。
 fn polygon_area(pts: &[DVec3]) -> f64 {
 	let n = pts.len();
 	let mut a = 0.0;
@@ -133,10 +129,10 @@ fn polygon_area(pts: &[DVec3]) -> f64 {
 }
 
 fn naca_section(c: f64, z: f64, n: usize) -> Vec<Edge> {
-	vec![Edge::bspline(&naca_points(c, z, n), BSplineEnd::NotAKnot).expect("NACA bspline section")]
+	vec![Edge::bspline(&naca_points(c, z, n), Boundary::NotAKnot).expect("NACA bspline section")]
 }
 
-/// fine mesh からの発散定理体積 (モジュールコメント参照)。
+// fine mesh からの発散定理体積 (モジュールコメント参照)。
 fn mesh_volume(solid: &Solid) -> f64 {
 	let mesh = Solid::mesh([solid], Tessellation { deflection_linear: 1.0e-4, relative_linear: false, ..Default::default() }).expect("mesh");
 	let mut vol = 0.0;
@@ -181,9 +177,7 @@ fn test_loft_06_sections_interpolated_exactly() {
 	let sections = [naca_section(1.0, 0.0, n), naca_section(c_mid, z_mid, n), naca_section(0.5, 4.0, n)];
 	let wing = Solid::loft(&sections, false).expect("three-section loft should succeed");
 
-	// 中間断面のデータ点 (bspline が正確に通る点) は loft 表面上にも乗る:
-	// 各点を厚み方向に ±ε ずらすと内/外で contains が反転する
-	// (ε に対して表面が点を通っていなければどちらかが破れる)。
+	// 中間断面のデータ点は loft 表面上に乗る: 厚み方向に ±ε ずらすと contains が反転する。
 	let eps = 1.0e-3;
 	for p in naca_points(c_mid, z_mid, n).iter().filter(|p| p.y.abs() > 8.0e-3) {
 		let inward = DVec3::new(p.x, p.y - eps * p.y.signum(), p.z);
@@ -227,7 +221,7 @@ fn test_loft_08_parallel_threads_agree() {
 	let run = || {
 		let sections: Vec<Vec<Edge>> = [(1.0, 0.0), (0.6, 2.0), (0.5, 4.0)].iter().map(|&(c, z)| naca_section(c, z, 40)).collect();
 		let frustum = [vec![Edge::circle(3.0, DVec3::Z).unwrap()], vec![Edge::circle(2.0, DVec3::Z).unwrap().translate(DVec3::Z * 10.0)]];
-		let ellipse = |a: f64, z: f64| vec![Edge::bspline(&(0..16).map(|i| DVec3::new(a * (PI * i as f64 / 8.0).cos(), (PI * i as f64 / 8.0).sin(), z)).collect::<Vec<_>>(), BSplineEnd::Periodic).unwrap()];
+		let ellipse = |a: f64, z: f64| vec![Edge::bspline(&(0..16).map(|i| DVec3::new(a * (PI * i as f64 / 8.0).cos(), (PI * i as f64 / 8.0).sin(), z)).collect::<Vec<_>>(), Boundary::Periodic).unwrap()];
 		let ribs = [ellipse(2.0, 0.0), ellipse(1.5, 3.0), ellipse(2.5, 6.0)];
 		[Solid::loft(&sections, false), Solid::loft(&sections, true), Solid::loft(&frustum, false), Solid::loft(&ribs, false)].map(|r| r.expect("loft").volume())
 	};

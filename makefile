@@ -3,12 +3,14 @@ generate: # prepare for deploy
 	find . -maxdepth 1 -name .gitignore | xargs -IX sed '/^#\s*EOF_DOCKERIGNORE.*/q' X > .dockerignore
 test: # test all
 	cargo test
+lint: # report comments that span lines, repeat the code, or put /// on a non-public item (AGENTS.md)
+	cargo run --example lint -- build.rs src/*.rs src/*/*.rs examples/*.rs tests/*.rs
 big: # list top 20 largest blobs in git history (bytes, path) — includes deleted files; use to find repo-bloating commits
 	git rev-list --objects --all | git cat-file --batch-check='%(objecttype) %(objectname) %(objectsize) %(rest)' | awk '/^blob/ {size=$$3; $$1=$$2=$$3=""; sub(/^ +/, ""); printf "%12d  %s\n", size, $$0}' | sort -n
 update: generate # regenerate codegen/README/markdown from examples, then build docs/out
 	cargo install --root out mdbook --version 0.4.50
 	cargo fmt
-	cargo run --example codegen -- src/traits.rs src/lib.rs
+	cargo run --example codegen -- src/traits.rs src/occt/*.rs src/inherent.rs
 	cargo run --example markdown -- docs/SUMMARY.md ./README.md
 	./out/bin/mdbook build docs
 publish-ready: # guard: HEAD must be on main and match remote main's tip
@@ -54,7 +56,7 @@ check-%: # validate the cross-built prebuilt OCCT runs on the host (extract -> r
 		timeout 300 cargo run --example 01_primitives; \
 	fi
 # The throwaway cdylib `sample-wasm` writes out. cadrum needs no wasm-bindgen: its WASI stubs live
-# in the rlib (src/wasi_stub.rs), so with __anchor_wasi_stub() pulling them in, the module has zero
+# in the rlib (src/wasi_stub.rs), so with wasi_stub_anchor() pulling them in, the module has zero
 # imports and node can instantiate it raw. Comments inside a `define` are kept verbatim, and the
 # body reaches the recipe as an exported environment variable, so make never re-expands the
 # `#[...]` attributes.
@@ -88,7 +90,7 @@ use cadrum::{DVec3, Solid};
 // A cdylib links with --no-entry, so OCCT's C++ global constructors never run on their own.
 #[unsafe(no_mangle)]
 pub extern "C" fn start() {
-	cadrum::__anchor_wasi_stub();
+	cadrum::wasi_stub_anchor();
 	unsafe extern "C" {
 		fn __wasm_call_ctors();
 	}
@@ -100,9 +102,9 @@ pub extern "C" fn volume() -> f64 {
 	let solid = Solid::cube(DVec3::ZERO, DVec3::new(10.0, 20.0, 30.0)).color("#4a90d9");
 	// Round-trip STEP through memory, never a file, so the OSD_File stub layer stays out of it.
 	let mut bytes: Vec<u8> = Vec::new();
-	Solid::write_step([&solid], &mut bytes).expect("write_step to memory failed");
+	Solid::write_step([&solid], &mut bytes, Default::default()).expect("write_step to memory failed");
 	let mut cursor = std::io::Cursor::new(&bytes);
-	let solids = Solid::read_step(&mut cursor).expect("read_step from memory failed");
+	let solids = Solid::read_step(&mut cursor, Default::default()).expect("read_step from memory failed");
 	solids.first().expect("no solid after round-trip").volume()
 }
 
