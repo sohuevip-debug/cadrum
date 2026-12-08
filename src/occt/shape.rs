@@ -40,6 +40,17 @@ pub struct Shape {
 }
 
 impl Shape {
+    /// Create a type-erased shallow handle to an existing Solid without copying
+    /// its underlying TShape or changing its location/orientation.
+    pub fn from_solid(solid: &super::solid::Solid) -> Self {
+        Self { inner: ffi::shape_from_solid(&solid.inner) }
+    }
+
+    /// Create a type-erased shallow handle to an existing Shell.
+    pub fn from_shell(shell: &super::shell::Shell) -> Self {
+        Self { inner: ffi::shape_from_shell(&shell.inner) }
+    }
+
     /// Read the BREP root as a generic OCCT shape, regardless of its topology kind.
     pub fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Self, Error> {
         let mut bytes = Vec::new();

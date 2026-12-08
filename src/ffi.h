@@ -55,6 +55,8 @@ uint64_t generic_shape_tshape_id(const TopoDS_Shape& shape);
 bool generic_shape_is_valid(const TopoDS_Shape& shape);
 std::unique_ptr<TopoDS_Shape> clone_shape_handle(const TopoDS_Shape& shape);
 void write_brep_shape(const TopoDS_Shape& shape, RustWriter& writer);
+std::unique_ptr<TopoDS_Shape> shape_from_solid(const TopoDS_Solid& solid);
+std::unique_ptr<TopoDS_Shape> shape_from_shell(const TopoDS_Shell& shell);
 NurbsCurveData edge_nurbs_curve_data(const TopoDS_Edge& edge);
 NurbsSurfaceData face_nurbs_surface_data(const TopoDS_Face& face);
 std::unique_ptr<TopoDS_Solid> shape_as_solid(const TopoDS_Shape& shape);

@@ -4,7 +4,7 @@ use crate::common::error::Error;
 
 /// A sewn OCCT shell. Unlike Solid, a shell may be open and has no volume.
 pub struct Shell {
-    inner: cxx::UniquePtr<ffi::TopoDS_Shell>,
+    pub(crate) inner: cxx::UniquePtr<ffi::TopoDS_Shell>,
     faces: std::sync::OnceLock<Vec<Face>>,
 }
 

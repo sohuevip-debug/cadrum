@@ -192,6 +192,11 @@ static std::unique_ptr<TopoDS_Solid> solid_from_shell(const TopoDS_Shape& shape)
 // Every SOLID under `shape` as shallow handle copies; anything else is dropped.
 static std::unique_ptr<std::vector<TopoDS_Solid>> solids_of(const TopoDS_Shape& shape) {
     auto out = std::make_unique<std::vector<TopoDS_Solid>>();
+    // TopExp_Explorer visits descendants, not the root itself.
+    if (shape.ShapeType() == TopAbs_SOLID) {
+        out->push_back(TopoDS::Solid(shape));
+        return out;
+    }
     for (TopExp_Explorer ex(shape, TopAbs_SOLID); ex.More(); ex.Next()) {
         out->push_back(TopoDS::Solid(ex.Current()));
     }
@@ -2313,6 +2318,14 @@ static void map_topology_with_root(
 {
     if (root.ShapeType() == kind) mapped.Add(root);
     TopExp::MapShapes(root, kind, mapped);
+}
+std::unique_ptr<TopoDS_Shape> shape_from_solid(const TopoDS_Solid& solid) {
+    if (solid.IsNull()) throw std::runtime_error("cannot wrap a null solid");
+    return std::make_unique<TopoDS_Shape>(solid);
+}
+std::unique_ptr<TopoDS_Shape> shape_from_shell(const TopoDS_Shell& shell) {
+    if (shell.IsNull()) throw std::runtime_error("cannot wrap a null shell");
+    return std::make_unique<TopoDS_Shape>(shell);
 }
 std::unique_ptr<TopoDS_Shape> read_brep_root(rust::Slice<const uint8_t> data) {
     return std::make_unique<TopoDS_Shape>(read_brep_shape_for_topology(data));

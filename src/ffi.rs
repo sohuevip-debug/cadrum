@@ -92,6 +92,8 @@ mod ffi_bridge {
 		fn generic_shape_is_valid(shape: &TopoDS_Shape) -> bool;
 		fn clone_shape_handle(shape: &TopoDS_Shape) -> UniquePtr<TopoDS_Shape>;
 		fn write_brep_shape(shape: &TopoDS_Shape, writer: &mut RustWriter) -> Result<()>;
+		fn shape_from_solid(solid: &TopoDS_Solid) -> UniquePtr<TopoDS_Shape>;
+		fn shape_from_shell(shell: &TopoDS_Shell) -> UniquePtr<TopoDS_Shape>;
 		fn shape_as_solid(shape: &TopoDS_Shape) -> Result<UniquePtr<TopoDS_Solid>>;
 		fn shape_as_shell(shape: &TopoDS_Shape) -> Result<UniquePtr<TopoDS_Shell>>;
 		fn shape_as_face(shape: &TopoDS_Shape) -> Result<UniquePtr<TopoDS_Face>>;

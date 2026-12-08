@@ -315,3 +315,29 @@ fn generic_shape_reader_preserves_compound_child_hierarchy() {
     assert_eq!(restored_root.kind(), cadrum::ShapeKind::Compound);
     assert_eq!(restored_root.children().len(), 1);
 }
+
+
+#[test]
+fn generic_root_round_trip_handles_solid_and_shell_roots() {
+    let solid = Solid::cube(DVec3::ZERO, DVec3::splat(2.0));
+    let generic_solid = cadrum::Shape::from_solid(&solid);
+    assert_eq!(generic_solid.kind(), cadrum::ShapeKind::Solid);
+    let mut solid_bytes = Vec::new();
+    generic_solid.write_brep(&mut solid_bytes).unwrap();
+    let mut solid_input = std::io::Cursor::new(solid_bytes);
+    let restored_solids = Solid::read_brep(&mut solid_input).unwrap();
+    assert_eq!(restored_solids.len(), 1);
+    assert!(restored_solids[0].is_valid());
+
+    let surface = at_origin(SurfaceKind::Plane);
+    let face = Face::face(&surface, &rectangle(&surface, 2.0, 1.0)).unwrap();
+    let shell = Shell::sew([&face], 1.0e-7).unwrap();
+    let generic_shell = cadrum::Shape::from_shell(&shell);
+    assert_eq!(generic_shell.kind(), cadrum::ShapeKind::Shell);
+    let mut shell_bytes = Vec::new();
+    generic_shell.write_brep(&mut shell_bytes).unwrap();
+    let mut shell_input = std::io::Cursor::new(shell_bytes);
+    let restored_shells = Shell::read_brep(&mut shell_input).unwrap();
+    assert_eq!(restored_shells.len(), 1);
+    assert!(restored_shells[0].is_valid());
+}
