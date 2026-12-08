@@ -130,3 +130,24 @@ fn ellipse_arc_rejects_invalid_radii_and_axes() {
 	assert!(Edge::ellipse_arc(DVec3::ZERO, DVec3::Y, DVec3::Y, 4.0, 2.0, 0.0, 1.0).is_err());
 	assert!(Edge::ellipse_arc(DVec3::ZERO, DVec3::Y, DVec3::X, 2.0, 4.0, 0.0, 1.0).is_err());
 }
+
+
+#[test]
+fn nurbs_edge_preserves_rational_basis_and_trim() {
+    let w = 2.0_f64.sqrt() / 2.0;
+    let poles = [DVec3::X, DVec3::new(1.0, 1.0, 0.0), DVec3::Y];
+    let edge = Edge::nurbs(&poles, &[1.0, w, 1.0], &[0.0, 1.0], &[3, 3], 2, false, 0.0, 1.0)
+        .expect("valid rational quadratic NURBS");
+    assert!((edge.start_point() - DVec3::X).length() < TOL);
+    assert!((edge.end_point() - DVec3::Y).length() < TOL);
+    let (point, tangent) = edge.project(DVec3::new(0.7, 0.7, 0.0));
+    assert!((point.length() - 1.0).abs() < 1e-5, "rational arc radius={}", point.length());
+    assert!(tangent.is_finite());
+}
+
+#[test]
+fn nurbs_edge_rejects_invalid_basis() {
+    let poles = [DVec3::ZERO, DVec3::X, DVec3::Y];
+    assert!(Edge::nurbs(&poles, &[], &[0.0, 1.0], &[2, 2], 2, false, 0.0, 1.0).is_err());
+    assert!(Edge::nurbs(&poles, &[1.0, 0.0, 1.0], &[0.0, 1.0], &[3, 3], 2, false, 0.0, 1.0).is_err());
+}

@@ -9,6 +9,48 @@ pub struct Edge {
 	pub(crate) inner: cxx::UniquePtr<ffi::TopoDS_Edge>,
 }
 
+impl Edge {
+    /// Construct an exact NURBS edge from its control net and knot basis.
+    ///
+    /// Control points are xyz poles in OCCT units. Weights may be empty for a
+    /// non-rational B-spline; otherwise one positive finite weight is required
+    /// per pole. Knot multiplicities must sum to poles.len() + degree + 1.
+    /// The first/last values trim the curve in its native parameter domain.
+    pub fn nurbs(
+        control_points: &[DVec3], weights: &[f64], knots: &[f64],
+        multiplicities: &[i32], degree: u32, periodic: bool,
+        first: f64, last: f64,
+    ) -> Result<Self, Error> {
+        let invalid = |reason: &str| Error::Edge(format!("nurbs: {reason}"));
+        if control_points.len() < 2 || degree == 0 || degree as usize >= control_points.len() {
+            return Err(invalid("degree must be in [1, control_points.len()-1]"));
+        }
+        if control_points.iter().any(|p| !p.is_finite()) {
+            return Err(invalid("control points must be finite"));
+        }
+        if !weights.is_empty() && (weights.len() != control_points.len() || weights.iter().any(|w| !w.is_finite() || *w <= 0.0)) {
+            return Err(invalid("weights must be empty or contain one positive finite value per control point"));
+        }
+        if knots.len() < 2 || knots.len() != multiplicities.len()
+            || knots.iter().any(|k| !k.is_finite())
+            || knots.windows(2).any(|w| w[1] <= w[0])
+            || multiplicities.iter().any(|m| *m < 1 || *m > degree as i32 + 1)
+        {
+            return Err(invalid("knots must be finite and strictly increasing, with valid matching multiplicities"));
+        }
+        if multiplicities.iter().map(|m| *m as usize).sum::<usize>() != control_points.len() + degree as usize + 1 {
+            return Err(invalid("multiplicity sum must equal control_points.len() + degree + 1"));
+        }
+        if !first.is_finite() || !last.is_finite() || last <= first {
+            return Err(invalid("trim interval must be finite and increasing"));
+        }
+        let poles: Vec<f64> = control_points.iter().flat_map(|p| [p.x, p.y, p.z]).collect();
+        let inner = ffi::make_nurbs_edge(&poles, weights, knots, multiplicities, degree, periodic, first, last)
+            .map_err(|e| invalid(&e.what()))?;
+        Ok(Self { inner })
+    }
+}
+
 impl Clone for Edge {
 	fn clone(&self) -> Self {
 		Edge { inner: ffi::deep_copy_edge(&self.inner).unwrap_or_else(|e| panic!("Edge::clone: {}", e.what())) }

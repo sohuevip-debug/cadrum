@@ -281,6 +281,12 @@ std::unique_ptr<TopoDS_Edge> make_bspline_edge(
     double sx, double sy, double sz,
     double ex, double ey, double ez);
 
+// Construct an exact rational or non-rational B-spline curve from its NURBS basis.
+std::unique_ptr<TopoDS_Edge> make_nurbs_edge(
+    rust::Slice<const double> poles, rust::Slice<const double> weights,
+    rust::Slice<const double> knots, rust::Slice<const int32_t> multiplicities,
+    uint32_t degree, bool periodic, double first, double last);
+
 // Edge query helpers.
 void edge_endpoints(const TopoDS_Edge& edge,
     double& sx, double& sy, double& sz,

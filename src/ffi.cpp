@@ -106,6 +106,9 @@
 #include <GeomAPI_Interpolate.hxx>
 #include <Extrema_ExtPC.hxx>
 #include <Geom_BSplineCurve.hxx>
+#include <TColgp_Array1OfPnt.hxx>
+#include <TColStd_Array1OfReal.hxx>
+#include <TColStd_Array1OfInteger.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <NCollection_Array2.hxx>
 #include <NCollection_HArray1.hxx>
@@ -1277,6 +1280,60 @@ std::unique_ptr<TopoDS_Edge> make_bspline_edge(
     BRepBuilderAPI_MakeEdge edgeMaker(curve);
     if (!edgeMaker.IsDone()) throw std::runtime_error("BRepBuilderAPI_MakeEdge did not complete");
     return std::make_unique<TopoDS_Edge>(edgeMaker.Edge());
+}
+
+// Build a NURBS edge without interpolation or polygonal approximation.
+std::unique_ptr<TopoDS_Edge> make_nurbs_edge(
+    rust::Slice<const double> poles, rust::Slice<const double> weights,
+    rust::Slice<const double> knots, rust::Slice<const int32_t> multiplicities,
+    uint32_t degree, bool periodic, double first, double last)
+{
+    if (poles.size() < 6 || poles.size() % 3 != 0) throw std::runtime_error("NURBS poles must contain at least two xyz points");
+    const int pole_count = static_cast<int>(poles.size() / 3);
+    const int knot_count = static_cast<int>(knots.size());
+    if (degree < 1 || degree >= static_cast<uint32_t>(pole_count)) throw std::runtime_error("NURBS degree must be in [1, pole_count-1]");
+    if (knot_count < 2 || multiplicities.size() != knots.size()) throw std::runtime_error("NURBS knots and multiplicities must have the same length >= 2");
+    if (!weights.empty() && weights.size() != static_cast<size_t>(pole_count)) throw std::runtime_error("NURBS weights must be empty or match the pole count");
+    if (!std::isfinite(first) || !std::isfinite(last) || !(last > first)) throw std::runtime_error("NURBS trim interval must be finite and increasing");
+    TColgp_Array1OfPnt poles_array(1, pole_count);
+    for (int i = 0; i < pole_count; ++i) {
+        const double x = poles[i * 3], y = poles[i * 3 + 1], z = poles[i * 3 + 2];
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) throw std::runtime_error("NURBS poles must be finite");
+        poles_array.SetValue(i + 1, gp_Pnt(x, y, z));
+    }
+    TColStd_Array1OfReal knots_array(1, knot_count);
+    TColStd_Array1OfInteger mults_array(1, knot_count);
+    double previous = -std::numeric_limits<double>::infinity();
+    int multiplicity_sum = 0;
+    for (int i = 0; i < knot_count; ++i) {
+        const double knot = knots[i];
+        const int32_t mult = multiplicities[i];
+        if (!std::isfinite(knot) || !(knot > previous)) throw std::runtime_error("NURBS knot values must be finite and strictly increasing");
+        if (mult < 1 || mult > static_cast<int32_t>(degree + 1)) throw std::runtime_error("NURBS knot multiplicity is outside [1, degree+1]");
+        knots_array.SetValue(i + 1, knot);
+        mults_array.SetValue(i + 1, mult);
+        previous = knot;
+        multiplicity_sum += mult;
+    }
+    if (multiplicity_sum != pole_count + static_cast<int>(degree) + 1)
+        throw std::runtime_error("NURBS multiplicity sum must equal pole_count + degree + 1");
+    Handle(Geom_BSplineCurve) curve;
+    if (weights.empty()) {
+        curve = new Geom_BSplineCurve(poles_array, knots_array, mults_array, static_cast<int>(degree), periodic);
+    } else {
+        TColStd_Array1OfReal weights_array(1, pole_count);
+        for (int i = 0; i < pole_count; ++i) {
+            if (!std::isfinite(weights[i]) || !(weights[i] > 0.0)) throw std::runtime_error("NURBS weights must be finite and positive");
+            weights_array.SetValue(i + 1, weights[i]);
+        }
+        curve = new Geom_BSplineCurve(poles_array, weights_array, knots_array, mults_array, static_cast<int>(degree), periodic);
+    }
+    if (first < curve->FirstParameter() - Precision::PConfusion() ||
+        last > curve->LastParameter() + Precision::PConfusion())
+        throw std::runtime_error("NURBS trim interval lies outside the curve parameter domain");
+    BRepBuilderAPI_MakeEdge maker(curve, first, last);
+    if (!maker.IsDone()) throw std::runtime_error("BRepBuilderAPI_MakeEdge could not build the trimmed NURBS edge");
+    return std::make_unique<TopoDS_Edge>(maker.Edge());
 }
 
 void edge_endpoints(const TopoDS_Edge& edge,

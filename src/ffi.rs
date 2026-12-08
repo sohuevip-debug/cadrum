@@ -132,6 +132,7 @@ mod ffi_bridge {
 		fn make_arc_edge(sx: f64, sy: f64, sz: f64, mx: f64, my: f64, mz: f64, ex: f64, ey: f64, ez: f64) -> Result<UniquePtr<TopoDS_Edge>>;
 		fn make_ellipse_arc_edge(cx: f64, cy: f64, cz: f64, nx: f64, ny: f64, nz: f64, ax: f64, ay: f64, az: f64, major_radius: f64, minor_radius: f64, start: f64, end: f64) -> Result<UniquePtr<TopoDS_Edge>>;
 		fn make_bspline_edge(coords: &[f64], end_kind: u32, sx: f64, sy: f64, sz: f64, ex: f64, ey: f64, ez: f64) -> Result<UniquePtr<TopoDS_Edge>>;
+		fn make_nurbs_edge(poles: &[f64], weights: &[f64], knots: &[f64], multiplicities: &[i32], degree: u32, periodic: bool, first: f64, last: f64) -> Result<UniquePtr<TopoDS_Edge>>;
 
 		fn edge_endpoints(edge: &TopoDS_Edge, sx: &mut f64, sy: &mut f64, sz: &mut f64, ex: &mut f64, ey: &mut f64, ez: &mut f64);
 		fn edge_tangents(edge: &TopoDS_Edge, sx: &mut f64, sy: &mut f64, sz: &mut f64, ex: &mut f64, ey: &mut f64, ez: &mut f64);
