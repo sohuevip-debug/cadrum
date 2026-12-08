@@ -107,6 +107,8 @@
 #include <Extrema_ExtPC.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <TColgp_Array1OfPnt.hxx>
+#include <TColgp_Array2OfPnt.hxx>
+#include <TColStd_Array2OfReal.hxx>
 #include <TColStd_Array1OfReal.hxx>
 #include <TColStd_Array1OfInteger.hxx>
 #include <Geom_BSplineSurface.hxx>
@@ -225,6 +227,67 @@ std::unique_ptr<TopoDS_Solid> make_half_space(
 
     BRepPrimAPI_MakeHalfSpace maker(face, ref_point);
     return std::make_unique<TopoDS_Solid>(maker.Solid());
+}
+
+std::unique_ptr<TopoDS_Face> make_nurbs_face(
+    rust::Slice<const double> poles, rust::Slice<const double> weights,
+    uint32_t nu, uint32_t nv,
+    rust::Slice<const double> u_knots, rust::Slice<const int32_t> u_mults,
+    rust::Slice<const double> v_knots, rust::Slice<const int32_t> v_mults,
+    uint32_t u_degree, uint32_t v_degree, bool u_periodic, bool v_periodic,
+    const std::vector<TopoDS_Wire>& wires)
+{
+    if (nu < 2 || nv < 2 || u_degree < 1 || v_degree < 1 || u_degree >= nu || v_degree >= nv)
+        throw std::runtime_error("invalid NURBS surface pole dimensions or degree");
+    const size_t count = static_cast<size_t>(nu) * nv;
+    if (poles.size() != count * 3 || (!weights.empty() && weights.size() != count))
+        throw std::runtime_error("NURBS surface poles/weights must match nu*nv");
+    auto validate = [](rust::Slice<const double> k, rust::Slice<const int32_t> m, uint32_t n, uint32_t degree, bool periodic, const char* axis) {
+        if (k.size() < 2 || k.size() != m.size()) throw std::runtime_error(std::string("invalid NURBS ") + axis + " knot arrays");
+        double previous = -std::numeric_limits<double>::infinity(); int sum = 0;
+        for (size_t i = 0; i < k.size(); ++i) {
+            if (!std::isfinite(k[i]) || k[i] <= previous || m[i] < 1 || m[i] > static_cast<int32_t>(degree + 1))
+                throw std::runtime_error(std::string("invalid NURBS ") + axis + " knot basis");
+            previous = k[i]; sum += m[i];
+        }
+        if (sum != static_cast<int>(n + degree + (periodic ? 0 : 1)))
+            throw std::runtime_error(std::string("NURBS ") + axis + " multiplicity sum mismatch");
+    };
+    validate(u_knots, u_mults, nu, u_degree, u_periodic, "U");
+    validate(v_knots, v_mults, nv, v_degree, v_periodic, "V");
+    TColgp_Array2OfPnt pa(1, static_cast<int>(nu), 1, static_cast<int>(nv));
+    TColStd_Array2OfReal wa(1, static_cast<int>(nu), 1, static_cast<int>(nv));
+    for (uint32_t u = 0; u < nu; ++u) for (uint32_t v = 0; v < nv; ++v) {
+        const size_t i = static_cast<size_t>(u) * nv + v;
+        gp_Pnt p(poles[i*3], poles[i*3+1], poles[i*3+2]);
+        if (!std::isfinite(p.X()) || !std::isfinite(p.Y()) || !std::isfinite(p.Z())) throw std::runtime_error("NURBS surface poles must be finite");
+        const double w = weights.empty() ? 1.0 : weights[i];
+        if (!std::isfinite(w) || w <= 0.0) throw std::runtime_error("NURBS surface weights must be positive and finite");
+        pa.SetValue(static_cast<int>(u+1), static_cast<int>(v+1), p);
+        wa.SetValue(static_cast<int>(u+1), static_cast<int>(v+1), w);
+    }
+    TColStd_Array1OfReal uk(1, static_cast<int>(u_knots.size())), vk(1, static_cast<int>(v_knots.size()));
+    TColStd_Array1OfInteger um(1, static_cast<int>(u_mults.size())), vm(1, static_cast<int>(v_mults.size()));
+    for (size_t i=0;i<u_knots.size();++i) { uk.SetValue(static_cast<int>(i+1),u_knots[i]); um.SetValue(static_cast<int>(i+1),u_mults[i]); }
+    for (size_t i=0;i<v_knots.size();++i) { vk.SetValue(static_cast<int>(i+1),v_knots[i]); vm.SetValue(static_cast<int>(i+1),v_mults[i]); }
+    Handle(Geom_BSplineSurface) surface = new Geom_BSplineSurface(pa, wa, uk, vk, um, vm,
+        static_cast<int>(u_degree), static_cast<int>(v_degree), u_periodic, v_periodic);
+    TopoDS_Face bare; BRep_Builder builder; builder.MakeFace(bare, surface, Precision::Confusion());
+    for (const TopoDS_Wire& wire : wires) {
+        if (!BRep_Tool::IsClosed(wire)) throw std::runtime_error("NURBS boundary wire is open");
+        builder.Add(bare, wire);
+    }
+    ShapeFix_Edge edge_fixer;
+    for (TopExp_Explorer ex(bare, TopAbs_EDGE); ex.More(); ex.Next())
+        edge_fixer.FixAddPCurve(TopoDS::Edge(ex.Current()), bare, false);
+    ShapeFix_Face fixer(bare); fixer.FixMissingSeam(); fixer.FixOrientationMode() = 0; fixer.Perform();
+    TopoDS_Shape fixed = fixer.Result();
+    if (fixed.IsNull() || fixed.ShapeType() != TopAbs_FACE) throw std::runtime_error("NURBS boundary loops do not bound a single face");
+    TopoDS_Face face = TopoDS::Face(fixed); GProp_GProps props; BRepGProp::SurfaceProperties(face, props);
+    if (!(props.Mass() > Precision::Confusion()) || !BRepCheck_Analyzer(face).IsValid())
+        throw std::runtime_error("NURBS face is degenerate or invalid");
+    if (BRep_Tool::MaxTolerance(face, TopAbs_EDGE) > 1.0e-4) throw std::runtime_error("NURBS face boundary exceeds surface tolerance");
+    return std::make_unique<TopoDS_Face>(face);
 }
 
 static Handle(Geom_Surface) surface_of(uint32_t kind, double ox, double oy, double oz, double zx, double zy, double zz, double xx, double xy, double xz, double p1, double p2);

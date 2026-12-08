@@ -18,6 +18,44 @@ pub struct Face {
 }
 
 impl Face {
+    /// Construct a trimmed face on an exact tensor-product NURBS surface.
+    /// Control points and optional weights are row-major (U first, then V).
+    /// Boundary curves remain exact 3D edges; OCCT generates their p-curves and seams.
+    pub fn nurbs_surface(
+        control_points: &[DVec3], weights: &[f64], nu: u32, nv: u32,
+        u_knots: &[f64], u_multiplicities: &[i32],
+        v_knots: &[f64], v_multiplicities: &[i32],
+        u_degree: u32, v_degree: u32, u_periodic: bool, v_periodic: bool,
+        boundary: &[Edge],
+    ) -> Result<Self, Error> {
+        let invalid = |s: &str| Error::Validation(format!("nurbs face: {s}"));
+        if nu < 2 || nv < 2 || u_degree == 0 || v_degree == 0 || u_degree >= nu || v_degree >= nv {
+            return Err(invalid("invalid pole dimensions or degrees"));
+        }
+        let count = nu as usize * nv as usize;
+        if control_points.len() != count || (!weights.is_empty() && weights.len() != count) {
+            return Err(invalid("control point and weight arrays must match nu*nv"));
+        }
+        if control_points.iter().any(|p| !p.is_finite()) || weights.iter().any(|w| !w.is_finite() || *w <= 0.0) {
+            return Err(invalid("poles must be finite and weights positive"));
+        }
+        let basis_ok = |k: &[f64], m: &[i32], n: u32, degree: u32, periodic: bool| {
+            if k.len() < 2 || k.len() != m.len() || k.iter().any(|v| !v.is_finite())
+                || k.windows(2).any(|w| w[1] <= w[0]) || m.iter().any(|v| *v < 1 || *v > degree as i32 + 1) { return false; }
+            m.iter().map(|v| *v as usize).sum::<usize>() == n as usize + degree as usize + if periodic { 0 } else { 1 }
+        };
+        if !basis_ok(u_knots, u_multiplicities, nu, u_degree, u_periodic)
+            || !basis_ok(v_knots, v_multiplicities, nv, v_degree, v_periodic) {
+            return Err(invalid("invalid U/V knot vectors or multiplicity sums"));
+        }
+        let poles: Vec<f64> = control_points.iter().flat_map(|p| [p.x,p.y,p.z]).collect();
+        let wires = super::edge::wires_from_edges(boundary).map_err(|e| invalid(&e.what()))?;
+        let inner = ffi::make_nurbs_face(&poles, weights, nu, nv, u_knots, u_multiplicities,
+            v_knots, v_multiplicities, u_degree, v_degree, u_periodic, v_periodic, &wires)
+            .map_err(|e| invalid(&e.what()))?;
+        Ok(Face::new(inner))
+    }
+
 	// Create a Face wrapping a `TopoDS_Face`.
 	pub(crate) fn new(inner: cxx::UniquePtr<ffi::TopoDS_Face>) -> Self {
 		Face { inner, edges: OnceLock::new() }

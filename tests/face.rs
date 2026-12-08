@@ -178,3 +178,21 @@ fn surfaces_occt_cannot_build_are_validation_errors() {
 		assert!(matches!(Face::face(&at_origin(kind), []), Err(Error::Validation(_))), "{kind:?}");
 	}
 }
+
+
+#[test]
+fn exact_nurbs_surface_face_constructs_with_boundary() {
+    let poles = [DVec3::ZERO, DVec3::Y, DVec3::X, DVec3::new(1.0,1.0,0.25)];
+    let boundary = Edge::polygon(&[poles[0],poles[2],poles[3],poles[1]]).unwrap();
+    let face = Face::nurbs_surface(&poles,&[],2,2,&[0.0,1.0],&[2,2],&[0.0,1.0],&[2,2],1,1,false,false,&boundary).unwrap();
+    assert!(face.area() > 1.0);
+    assert_eq!(face.iter_edge().count(),4);
+    assert!(face.surface().is_none());
+}
+
+#[test]
+fn exact_nurbs_surface_rejects_invalid_basis() {
+    let poles=[DVec3::ZERO,DVec3::Y,DVec3::X,DVec3::ONE];
+    let boundary=Edge::polygon(&[poles[0],poles[2],poles[3],poles[1]]).unwrap();
+    assert!(Face::nurbs_surface(&poles,&[],2,2,&[0.0,1.0],&[1,2],&[0.0,1.0],&[2,2],1,1,false,false,&boundary).is_err());
+}

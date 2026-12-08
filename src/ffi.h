@@ -51,6 +51,15 @@ std::unique_ptr<TopoDS_Face> make_face(
     double p1, double p2,
     const std::vector<TopoDS_Wire>& wires);
 
+// Exact tensor-product NURBS surface face; poles/weights are row-major U,V.
+std::unique_ptr<TopoDS_Face> make_nurbs_face(
+    rust::Slice<const double> poles, rust::Slice<const double> weights,
+    uint32_t nu, uint32_t nv,
+    rust::Slice<const double> u_knots, rust::Slice<const int32_t> u_mults,
+    rust::Slice<const double> v_knots, rust::Slice<const int32_t> v_mults,
+    uint32_t u_degree, uint32_t v_degree, bool u_periodic, bool v_periodic,
+    const std::vector<TopoDS_Wire>& wires);
+
 // Chain `edges` into wires, each edge taken whichever way meets the chain within
 // `tolerance`. A wire closes when it returns to its start; trailing edges make an open last wire.
 std::unique_ptr<std::vector<TopoDS_Wire>> wires_from_edges(const std::vector<TopoDS_Edge>& edges, double tolerance);
