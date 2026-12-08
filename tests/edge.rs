@@ -186,3 +186,15 @@ fn rational_nurbs_curve_basis_survives_brep_round_trip() {
     assert_eq!(data.weights.len(), 3);
     assert!((data.weights[1] - w).abs() < TOL);
 }
+
+#[test]
+fn edge_topology_metadata_reports_tolerance_range_and_consistency() {
+    let edge = Edge::line(DVec3::ZERO, DVec3::new(3.0, 4.0, 0.0)).unwrap();
+    let data = edge.topology_data();
+    assert!(data.tolerance.is_finite() && data.tolerance > 0.0, "tolerance={}", data.tolerance);
+    assert!(data.first.is_finite() && data.last.is_finite() && data.last > data.first,
+        "range=[{}, {}]", data.first, data.last);
+    assert!(!data.degenerated);
+    assert!(data.same_parameter);
+    assert!(data.same_range);
+}
