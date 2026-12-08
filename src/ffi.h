@@ -9,6 +9,7 @@
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Wire.hxx>
 #include <TopoDS_Shell.hxx>
+#include <TopoDS_Vertex.hxx>
 
 
 namespace cadrum {
@@ -20,6 +21,7 @@ using TopoDS_Face = ::TopoDS_Face;
 using TopoDS_Edge = ::TopoDS_Edge;
 using TopoDS_Wire = ::TopoDS_Wire;
 using TopoDS_Shell = ::TopoDS_Shell;
+using TopoDS_Vertex = ::TopoDS_Vertex;
 
 // Forward-declare the Rust opaque types (defined by cxx in ffi.rs.h)
 struct RustReader;
@@ -38,6 +40,10 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_brep_stream(
 // Recover open and closed shells without coercing them into solids.
 std::unique_ptr<std::vector<TopoDS_Shell>> read_brep_shell_stream(
     rust::Slice<const uint8_t> data);
+std::unique_ptr<std::vector<TopoDS_Face>> read_brep_face_stream(rust::Slice<const uint8_t> data);
+std::unique_ptr<std::vector<TopoDS_Edge>> read_brep_edge_stream(rust::Slice<const uint8_t> data);
+std::unique_ptr<std::vector<TopoDS_Wire>> read_brep_wire_stream(rust::Slice<const uint8_t> data);
+rust::Vec<double> read_brep_vertex_points(rust::Slice<const uint8_t> data);
 void write_brep_stream(const std::vector<TopoDS_Solid>& solids, RustWriter& writer);
 void write_brep_shell_stream(const std::vector<TopoDS_Shell>& shells, RustWriter& writer);
 
@@ -432,6 +438,10 @@ std::unique_ptr<TopoDS_Solid> make_bspline_solid(
 // to track face/solid/edge identity across boolean ops, color maps, and BREP I/O.
 uint64_t face_tshape_id(const TopoDS_Face& face);
 uint64_t shell_tshape_id(const TopoDS_Shell& shell);
+uint64_t wire_tshape_id(const TopoDS_Wire& wire);
+bool wire_is_valid(const TopoDS_Wire& wire);
+std::unique_ptr<std::vector<TopoDS_Edge>> wire_edges(const TopoDS_Wire& wire);
+std::unique_ptr<TopoDS_Wire> clone_wire_handle(const TopoDS_Wire& wire);
 bool shell_is_valid(const TopoDS_Shell& shell);
 std::unique_ptr<std::vector<TopoDS_Face>> shell_faces(const TopoDS_Shell& shell);
 std::unique_ptr<TopoDS_Shell> clone_shell_handle(const TopoDS_Shell& shell);

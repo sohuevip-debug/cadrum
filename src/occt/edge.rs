@@ -10,6 +10,16 @@ pub struct Edge {
 }
 
 impl Edge {
+    /// Extract unique exact edges from a BinTools BREP shape.
+    pub fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Vec<Self>, Error> {
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(reader, &mut bytes)?;
+        let raw = ffi::read_brep_edge_stream(&bytes).map_err(|e| Error::Io(
+            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("brep edges: {}", e.what()))
+        ))?;
+        Ok(raw.iter().map(|e| Self { inner: ffi::clone_edge_handle(e) }).collect())
+    }
+
     /// Construct an exact NURBS edge from its control net and knot basis.
     ///
     /// Control points are xyz poles in OCCT units. Weights may be empty for a

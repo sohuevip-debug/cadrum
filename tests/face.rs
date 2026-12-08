@@ -7,7 +7,7 @@
 //! - faces built this way sew into a solid
 //! - an empty range and an invalid surface are `Error::Validation`
 
-use cadrum::{Edge, Error, Face, Shell, Solid, Surface, SurfaceKind};
+use cadrum::{Edge, Error, Face, Shell, Solid, Surface, SurfaceKind, Wire};
 use glam::DVec3;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2, TAU};
 
@@ -226,4 +226,33 @@ fn open_shell_brep_round_trip_retains_exact_topology() {
     assert!(restored[0].is_valid());
     assert_eq!(restored[0].iter_face().count(), 1);
     assert_eq!(restored[0].iter_face().next().unwrap().iter_edge().count(), 4);
+}
+
+
+#[test]
+fn brep_subshape_readers_recover_faces_wires_edges_and_vertices() {
+    let surface = at_origin(SurfaceKind::Plane);
+    let face = Face::face(&surface, &rectangle(&surface, 2.0, 1.0)).unwrap();
+    let shell = Shell::sew([&face], 1.0e-7).unwrap();
+    let mut bytes = Vec::new();
+    Shell::write_brep([&shell], &mut bytes).unwrap();
+
+    let mut input = std::io::Cursor::new(bytes.clone());
+    let faces = Face::read_brep(&mut input).unwrap();
+    assert_eq!(faces.len(), 1);
+    assert!((faces[0].area() - 2.0).abs() < 1.0e-8);
+
+    let mut input = std::io::Cursor::new(bytes.clone());
+    let edges = Edge::read_brep(&mut input).unwrap();
+    assert_eq!(edges.len(), 4);
+
+    let mut input = std::io::Cursor::new(bytes.clone());
+    let wires = Wire::read_brep(&mut input).unwrap();
+    assert_eq!(wires.len(), 1);
+    assert!(wires[0].is_valid());
+    assert_eq!(wires[0].iter_edge().count(), 4);
+
+    let mut input = std::io::Cursor::new(bytes);
+    let vertices = cadrum::occt::wire::read_brep_vertices(&mut input).unwrap();
+    assert_eq!(vertices.len(), 4);
 }

@@ -969,6 +969,18 @@ std::unique_ptr<std::vector<TopoDS_Face>> shell_faces(const TopoDS_Shell& shell)
 std::unique_ptr<TopoDS_Shell> clone_shell_handle(const TopoDS_Shell& shell) {
     return std::make_unique<TopoDS_Shell>(shell);
 }
+uint64_t wire_tshape_id(const TopoDS_Wire& wire) { return reinterpret_cast<uint64_t>(wire.TShape().get()); }
+bool wire_is_valid(const TopoDS_Wire& wire) { return !wire.IsNull() && BRepCheck_Analyzer(wire).IsValid(); }
+std::unique_ptr<std::vector<TopoDS_Edge>> wire_edges(const TopoDS_Wire& wire) {
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> mapped;
+    TopExp::MapShapes(wire, TopAbs_EDGE, mapped);
+    auto out = std::make_unique<std::vector<TopoDS_Edge>>();
+    out->reserve(mapped.Extent());
+    for (int i = 1; i <= mapped.Extent(); ++i) out->push_back(TopoDS::Edge(mapped(i)));
+    return out;
+}
+std::unique_ptr<TopoDS_Wire> clone_wire_handle(const TopoDS_Wire& wire) { return std::make_unique<TopoDS_Wire>(wire); }
+
 
 uint64_t face_tshape_id(const TopoDS_Face& face) {
     return reinterpret_cast<uint64_t>(face.TShape().get());
@@ -2208,6 +2220,66 @@ std::unique_ptr<std::vector<TopoDS_Shell>> read_brep_shell_stream(
     return shells;
 }
 
+static TopoDS_Shape read_brep_shape_for_topology(rust::Slice<const uint8_t> data) {
+    std::istringstream iss(std::string(reinterpret_cast<const char*>(data.data()), data.size()));
+    TopoDS_Shape shape;
+    try { BinTools::Read(shape, iss); }
+    catch (const Standard_Failure& f) {
+        throw std::runtime_error(std::string("BinTools::Read failed: ") + f.what());
+    }
+    if (shape.IsNull()) throw std::runtime_error("BinTools::Read produced no shape");
+    return shape;
+}
+static void map_topology_with_root(
+    const TopoDS_Shape& root, TopAbs_ShapeEnum kind,
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& mapped)
+{
+    if (root.ShapeType() == kind) mapped.Add(root);
+    TopExp::MapShapes(root, kind, mapped);
+}
+std::unique_ptr<std::vector<TopoDS_Face>> read_brep_face_stream(rust::Slice<const uint8_t> data) {
+    const TopoDS_Shape shape = read_brep_shape_for_topology(data);
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> mapped;
+    map_topology_with_root(shape, TopAbs_FACE, mapped);
+    auto out = std::make_unique<std::vector<TopoDS_Face>>();
+    out->reserve(mapped.Extent());
+    for (int i = 1; i <= mapped.Extent(); ++i) out->push_back(TopoDS::Face(mapped(i)));
+    if (out->empty()) throw std::runtime_error("BREP contains no faces");
+    return out;
+}
+std::unique_ptr<std::vector<TopoDS_Edge>> read_brep_edge_stream(rust::Slice<const uint8_t> data) {
+    const TopoDS_Shape shape = read_brep_shape_for_topology(data);
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> mapped;
+    map_topology_with_root(shape, TopAbs_EDGE, mapped);
+    auto out = std::make_unique<std::vector<TopoDS_Edge>>();
+    out->reserve(mapped.Extent());
+    for (int i = 1; i <= mapped.Extent(); ++i) out->push_back(TopoDS::Edge(mapped(i)));
+    if (out->empty()) throw std::runtime_error("BREP contains no edges");
+    return out;
+}
+std::unique_ptr<std::vector<TopoDS_Wire>> read_brep_wire_stream(rust::Slice<const uint8_t> data) {
+    const TopoDS_Shape shape = read_brep_shape_for_topology(data);
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> mapped;
+    map_topology_with_root(shape, TopAbs_WIRE, mapped);
+    auto out = std::make_unique<std::vector<TopoDS_Wire>>();
+    out->reserve(mapped.Extent());
+    for (int i = 1; i <= mapped.Extent(); ++i) out->push_back(TopoDS::Wire(mapped(i)));
+    if (out->empty()) throw std::runtime_error("BREP contains no wires");
+    return out;
+}
+rust::Vec<double> read_brep_vertex_points(rust::Slice<const uint8_t> data) {
+    const TopoDS_Shape shape = read_brep_shape_for_topology(data);
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> mapped;
+    map_topology_with_root(shape, TopAbs_VERTEX, mapped);
+    rust::Vec<double> points;
+    points.reserve(static_cast<size_t>(mapped.Extent()) * 3);
+    for (int i = 1; i <= mapped.Extent(); ++i) {
+        const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(mapped(i)));
+        points.push_back(p.X()); points.push_back(p.Y()); points.push_back(p.Z());
+    }
+    if (points.empty()) throw std::runtime_error("BREP contains no vertices");
+    return points;
+}
 std::unique_ptr<std::vector<TopoDS_Solid>> read_brep_stream(
     rust::Slice<const uint8_t> data, size_t& out_consumed)
 {

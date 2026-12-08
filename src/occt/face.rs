@@ -18,6 +18,16 @@ pub struct Face {
 }
 
 impl Face {
+    /// Extract unique exact faces from a BinTools BREP shape.
+    pub fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Vec<Self>, Error> {
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(reader, &mut bytes)?;
+        let raw = ffi::read_brep_face_stream(&bytes).map_err(|e| Error::Io(
+            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("brep faces: {}", e.what()))
+        ))?;
+        Ok(raw.iter().map(|f| Self::new(ffi::clone_face_handle(f))).collect())
+    }
+
     /// Construct a trimmed face on an exact tensor-product NURBS surface.
     /// Control points and optional weights are row-major (U first, then V).
     /// Boundary curves remain exact 3D edges; OCCT generates their p-curves and seams.

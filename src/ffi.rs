@@ -37,12 +37,17 @@ mod ffi_bridge {
 		type TopoDS_Edge;
 		type TopoDS_Wire;
 		type TopoDS_Shell;
+		type TopoDS_Vertex;
 
 		// ==================== Shape I/O (streambuf callback) ====================
 
 		// `out_consumed` = payload length, where the color trailer begins; written only when the result is non-null.
 		fn read_brep_stream(data: &[u8], out_consumed: &mut usize) -> Result<UniquePtr<CxxVector<TopoDS_Solid>>>;
 		fn read_brep_shell_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Shell>>>;
+		fn read_brep_face_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Face>>>;
+		fn read_brep_edge_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Edge>>>;
+		fn read_brep_wire_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Wire>>>;
+		fn read_brep_vertex_points(data: &[u8]) -> Result<Vec<f64>>;
 		fn write_brep_stream(shape: &CxxVector<TopoDS_Solid>, writer: &mut RustWriter) -> Result<()>;
 		fn write_brep_shell_stream(shells: &CxxVector<TopoDS_Shell>, writer: &mut RustWriter) -> Result<()>;
 
@@ -157,6 +162,10 @@ mod ffi_bridge {
 		fn make_sewn_solid(faces: &CxxVector<TopoDS_Face>, tolerance: f64) -> Result<UniquePtr<TopoDS_Solid>>;
 		fn make_sewn_shell(faces: &CxxVector<TopoDS_Face>, tolerance: f64) -> Result<UniquePtr<TopoDS_Shell>>;
 		fn shell_tshape_id(shell: &TopoDS_Shell) -> u64;
+		fn wire_tshape_id(wire: &TopoDS_Wire) -> u64;
+		fn wire_is_valid(wire: &TopoDS_Wire) -> bool;
+		fn wire_edges(wire: &TopoDS_Wire) -> UniquePtr<CxxVector<TopoDS_Edge>>;
+		fn clone_wire_handle(wire: &TopoDS_Wire) -> UniquePtr<TopoDS_Wire>;
 		fn shell_is_valid(shell: &TopoDS_Shell) -> bool;
 		fn shell_faces(shell: &TopoDS_Shell) -> UniquePtr<CxxVector<TopoDS_Face>>;
 		fn clone_shell_handle(shell: &TopoDS_Shell) -> UniquePtr<TopoDS_Shell>;
@@ -233,4 +242,5 @@ pub fn rust_writer_write(writer: &mut RustWriter, buf: &[u8]) -> usize {
 unsafe impl Send for TopoDS_Solid {}
 unsafe impl Send for TopoDS_Face {}
 unsafe impl Send for TopoDS_Shell {}
+unsafe impl Send for TopoDS_Wire {}
 unsafe impl Send for TopoDS_Edge {}
