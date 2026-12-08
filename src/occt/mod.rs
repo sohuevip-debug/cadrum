@@ -9,3 +9,4 @@ pub mod shell;
 pub mod wire;
 pub mod vertex;
 pub mod topology;
+pub mod shape;

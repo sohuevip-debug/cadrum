@@ -11,6 +11,7 @@
 
 // --- Topology types & navigation ---
 #include <TopoDS.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
@@ -2245,6 +2246,36 @@ static void map_topology_with_root(
     if (root.ShapeType() == kind) mapped.Add(root);
     TopExp::MapShapes(root, kind, mapped);
 }
+std::unique_ptr<TopoDS_Shape> read_brep_root(rust::Slice<const uint8_t> data) {
+    return std::make_unique<TopoDS_Shape>(read_brep_shape_for_topology(data));
+}
+std::unique_ptr<std::vector<TopoDS_Shape>> shape_children(const TopoDS_Shape& shape) {
+    auto out = std::make_unique<std::vector<TopoDS_Shape>>();
+    for (TopoDS_Iterator it(shape, Standard_True, Standard_True); it.More(); it.Next()) {
+        out->push_back(it.Value());
+    }
+    return out;
+}
+int32_t generic_shape_kind(const TopoDS_Shape& shape) {
+    return static_cast<int32_t>(shape.ShapeType());
+}
+uint64_t generic_shape_tshape_id(const TopoDS_Shape& shape) {
+    return shape.IsNull() ? 0 : reinterpret_cast<uint64_t>(shape.TShape().get());
+}
+bool generic_shape_is_valid(const TopoDS_Shape& shape) {
+    return !shape.IsNull() && BRepCheck_Analyzer(shape).IsValid();
+}
+std::unique_ptr<TopoDS_Shape> clone_shape_handle(const TopoDS_Shape& shape) {
+    return std::make_unique<TopoDS_Shape>(shape);
+}
+void write_brep_shape(const TopoDS_Shape& shape, RustWriter& writer) {
+    if (shape.IsNull()) throw std::runtime_error("cannot write a null OCCT shape");
+    RustWriteStreambuf sbuf(writer);
+    std::ostream os(&sbuf);
+    BinTools::Write(shape, os, false, false, BinTools_FormatVersion_CURRENT);
+    if (!os.good()) throw std::runtime_error("generic BREP stream write failed");
+}
+
 std::unique_ptr<std::vector<TopoDS_Face>> read_brep_face_stream(rust::Slice<const uint8_t> data) {
     const TopoDS_Shape shape = read_brep_shape_for_topology(data);
     NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> mapped;

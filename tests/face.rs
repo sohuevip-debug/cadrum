@@ -258,3 +258,37 @@ fn brep_subshape_readers_recover_faces_wires_edges_and_vertices() {
     assert_eq!(vertices.iter().map(|v| v.id()).collect::<std::collections::HashSet<_>>().len(), 4);
     assert!(vertices.iter().any(|v| v.point().distance(glam::DVec3::ZERO) < 1.0e-8));
 }
+
+
+#[test]
+fn generic_shape_reader_preserves_compound_child_hierarchy() {
+    let surface = at_origin(SurfaceKind::Plane);
+    let face = Face::face(&surface, &rectangle(&surface, 2.0, 1.0)).unwrap();
+    let shell = Shell::sew([&face], 1.0e-7).unwrap();
+    let mut bytes = Vec::new();
+    Shell::write_brep([&shell], &mut bytes).unwrap();
+
+    let mut input = std::io::Cursor::new(bytes);
+    let root = cadrum::Shape::read_brep(&mut input).unwrap();
+    assert_eq!(root.kind(), cadrum::ShapeKind::Compound);
+    assert!(root.is_valid());
+    let shells = root.children();
+    assert_eq!(shells.len(), 1);
+    assert_eq!(shells[0].kind(), cadrum::ShapeKind::Shell);
+    let faces = shells[0].children();
+    assert_eq!(faces.len(), 1);
+    assert_eq!(faces[0].kind(), cadrum::ShapeKind::Face);
+    let wires = faces[0].children();
+    assert_eq!(wires.len(), 1);
+    assert_eq!(wires[0].kind(), cadrum::ShapeKind::Wire);
+    let edges = wires[0].children();
+    assert_eq!(edges.len(), 4);
+    assert!(edges.iter().all(|edge| edge.kind() == cadrum::ShapeKind::Edge));
+    assert!(edges.iter().all(|edge| edge.is_valid()));
+    let mut restored = Vec::new();
+    root.write_brep(&mut restored).unwrap();
+    let mut round_trip = std::io::Cursor::new(restored);
+    let restored_root = cadrum::Shape::read_brep(&mut round_trip).unwrap();
+    assert_eq!(restored_root.kind(), cadrum::ShapeKind::Compound);
+    assert_eq!(restored_root.children().len(), 1);
+}

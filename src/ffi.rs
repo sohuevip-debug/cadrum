@@ -32,6 +32,7 @@ mod ffi_bridge {
 		include!("cadrum/src/ffi.h");
 
 		// Opaque C++ types (accessed as cadrum::TopoDS_Solid etc. via using aliases)
+		type TopoDS_Shape;
 		type TopoDS_Solid;
 		type TopoDS_Face;
 		type TopoDS_Edge;
@@ -48,6 +49,13 @@ mod ffi_bridge {
 		fn read_brep_edge_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Edge>>>;
 		fn read_brep_wire_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Wire>>>;
 		fn read_brep_vertex_points(data: &[u8]) -> Result<Vec<f64>>;
+		fn read_brep_root(data: &[u8]) -> Result<UniquePtr<TopoDS_Shape>>;
+		fn shape_children(shape: &TopoDS_Shape) -> UniquePtr<CxxVector<TopoDS_Shape>>;
+		fn generic_shape_kind(shape: &TopoDS_Shape) -> i32;
+		fn generic_shape_tshape_id(shape: &TopoDS_Shape) -> u64;
+		fn generic_shape_is_valid(shape: &TopoDS_Shape) -> bool;
+		fn clone_shape_handle(shape: &TopoDS_Shape) -> UniquePtr<TopoDS_Shape>;
+		fn write_brep_shape(shape: &TopoDS_Shape, writer: &mut RustWriter) -> Result<()>;
 		fn read_brep_vertex_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Vertex>>>;
 		fn write_brep_stream(shape: &CxxVector<TopoDS_Solid>, writer: &mut RustWriter) -> Result<()>;
 		fn write_brep_shell_stream(shells: &CxxVector<TopoDS_Shell>, writer: &mut RustWriter) -> Result<()>;
@@ -243,6 +251,7 @@ pub fn rust_writer_write(writer: &mut RustWriter, buf: &[u8]) -> usize {
 }
 
 // SAFETY: `UniquePtr` owns exclusively, so moving a value to another thread is sound. `Sync` is deliberately absent: OCC's Handle reference counts are non-atomic.
+unsafe impl Send for TopoDS_Shape {}
 unsafe impl Send for TopoDS_Solid {}
 unsafe impl Send for TopoDS_Face {}
 unsafe impl Send for TopoDS_Shell {}

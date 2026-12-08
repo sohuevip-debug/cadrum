@@ -4,6 +4,7 @@
 
 // Types used directly in function signatures — keep minimal so that
 // the cxx-generated bridge objects do not compile heavy OCCT headers.
+#include <TopoDS_Shape.hxx>
 #include <TopoDS_Solid.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Edge.hxx>
@@ -16,6 +17,7 @@ namespace cadrum {
 
 // Type aliases to bring OCCT global types into cadrum namespace.
 // Required because the cxx bridge uses namespace = "cadrum".
+using TopoDS_Shape = ::TopoDS_Shape;
 using TopoDS_Solid = ::TopoDS_Solid;
 using TopoDS_Face = ::TopoDS_Face;
 using TopoDS_Edge = ::TopoDS_Edge;
@@ -44,6 +46,13 @@ std::unique_ptr<std::vector<TopoDS_Face>> read_brep_face_stream(rust::Slice<cons
 std::unique_ptr<std::vector<TopoDS_Edge>> read_brep_edge_stream(rust::Slice<const uint8_t> data);
 std::unique_ptr<std::vector<TopoDS_Wire>> read_brep_wire_stream(rust::Slice<const uint8_t> data);
 rust::Vec<double> read_brep_vertex_points(rust::Slice<const uint8_t> data);
+std::unique_ptr<TopoDS_Shape> read_brep_root(rust::Slice<const uint8_t> data);
+std::unique_ptr<std::vector<TopoDS_Shape>> shape_children(const TopoDS_Shape& shape);
+int32_t generic_shape_kind(const TopoDS_Shape& shape);
+uint64_t generic_shape_tshape_id(const TopoDS_Shape& shape);
+bool generic_shape_is_valid(const TopoDS_Shape& shape);
+std::unique_ptr<TopoDS_Shape> clone_shape_handle(const TopoDS_Shape& shape);
+void write_brep_shape(const TopoDS_Shape& shape, RustWriter& writer);
 std::unique_ptr<std::vector<TopoDS_Vertex>> read_brep_vertex_stream(rust::Slice<const uint8_t> data);
 uint64_t vertex_tshape_id(const TopoDS_Vertex& vertex);
 void vertex_point(const TopoDS_Vertex& vertex, double& x, double& y, double& z);

@@ -1,0 +1,83 @@
+use super::ffi;
+use super::ffi::RustWriter;
+use crate::common::error::Error;
+
+/// OCCT's native shape-kind values. A Shape wrapper may hold any BREP level.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ShapeKind {
+    Compound,
+    CompSolid,
+    Solid,
+    Shell,
+    Face,
+    Wire,
+    Edge,
+    Vertex,
+    Other,
+}
+
+impl ShapeKind {
+    fn from_occt(value: i32) -> Self {
+        match value {
+            0 => Self::Compound,
+            1 => Self::CompSolid,
+            2 => Self::Solid,
+            3 => Self::Shell,
+            4 => Self::Face,
+            5 => Self::Wire,
+            6 => Self::Edge,
+            7 => Self::Vertex,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// Type-erased TopoDS_Shape handle. Unlike the typed Solid reader, this keeps
+/// the BREP root kind and allows traversal through the original direct-child
+/// hierarchy without flattening compounds or rebuilding shared sub-shapes.
+pub struct Shape {
+    pub(crate) inner: cxx::UniquePtr<ffi::TopoDS_Shape>,
+}
+
+impl Shape {
+    /// Read the BREP root as a generic OCCT shape, regardless of its topology kind.
+    pub fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Self, Error> {
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(reader, &mut bytes)?;
+        let inner = ffi::read_brep_root(&bytes).map_err(|e| Error::Io(
+            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("brep root: {}", e.what()))
+        ))?;
+        Ok(Self { inner })
+    }
+
+    /// Write the exact shape hierarchy using OCCT BinTools (no triangulation).
+    pub fn write_brep<W: std::io::Write>(&self, writer: &mut W) -> Result<(), Error> {
+        let mut rust_writer = RustWriter::from_ref(writer);
+        ffi::write_brep_shape(&self.inner, &mut rust_writer).map_err(|e| Error::Io(
+            std::io::Error::other(format!("brep root write: {}", e.what()))
+        ))
+    }
+
+    pub fn kind(&self) -> ShapeKind { ShapeKind::from_occt(ffi::generic_shape_kind(&self.inner)) }
+    pub fn id(&self) -> u64 { ffi::generic_shape_tshape_id(&self.inner) }
+    pub fn is_valid(&self) -> bool { ffi::generic_shape_is_valid(&self.inner) }
+
+    /// Direct children only. Repeated calls return fresh shallow handles sharing
+    /// the original OCCT TShapes; recurse explicitly to preserve tree boundaries.
+    pub fn children(&self) -> Vec<Self> {
+        ffi::shape_children(&self.inner).iter()
+            .map(|child| Self { inner: ffi::clone_shape_handle(child) }).collect()
+    }
+}
+
+impl Clone for Shape {
+    fn clone(&self) -> Self {
+        Self { inner: ffi::clone_shape_handle(&self.inner) }
+    }
+}
+
+impl std::fmt::Debug for Shape {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Shape({:?}, id={}, valid={})", self.kind(), self.id(), self.is_valid())
+    }
+}
