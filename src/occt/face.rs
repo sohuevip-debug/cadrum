@@ -18,6 +18,16 @@ pub struct Face {
 }
 
 impl Face {
+    /// Sample every p-curve representation of an edge on this face.
+    /// Seam edges can return two curves; UV samples are ordered by increasing parameter.
+    pub fn pcurves_for_edge(&self, edge: &Edge, samples_per_curve: usize) -> Result<Vec<super::nurbs::PCurveData>, Error> {
+        if !(2..=65536).contains(&samples_per_curve) {
+            return Err(Error::Validation("pcurve sampling requires 2..=65536 samples".into()));
+        }
+        Ok(ffi::face_edge_pcurves(&self.inner, &edge.inner, samples_per_curve as u32)
+            .into_iter().map(super::nurbs::PCurveData::from).collect())
+    }
+
     /// Read the exact tensor-product NURBS basis underlying this face, if present.
     /// Trimming remains available through the face's original wire/edge topology.
     pub fn nurbs_surface_data(&self) -> Option<super::nurbs::NurbsSurfaceData> {

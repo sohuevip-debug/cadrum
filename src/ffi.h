@@ -35,6 +35,7 @@ struct StepAssemblyNodeData;
 struct NurbsCurveData;
 struct NurbsSurfaceData;
 struct EdgeTopologyData;
+struct PCurveData;
 
 // ==================== Shape I/O (streambuf callback) ====================
 
@@ -63,6 +64,7 @@ EdgeTopologyData edge_topology_data(const TopoDS_Edge& edge);
 bool edge_is_closed(const TopoDS_Edge& edge);
 bool edge_is_seam_on_face(const TopoDS_Edge& edge, const TopoDS_Face& face);
 NurbsSurfaceData face_nurbs_surface_data(const TopoDS_Face& face);
+rust::Vec<PCurveData> face_edge_pcurves(const TopoDS_Face& face, const TopoDS_Edge& edge, uint32_t samples);
 std::unique_ptr<TopoDS_Solid> shape_as_solid(const TopoDS_Shape& shape);
 std::unique_ptr<TopoDS_Shell> shape_as_shell(const TopoDS_Shape& shape);
 std::unique_ptr<TopoDS_Face> shape_as_face(const TopoDS_Shape& shape);

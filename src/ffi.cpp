@@ -40,6 +40,7 @@
 #include <Geom_SphericalSurface.hxx>
 #include <Geom_ToroidalSurface.hxx>
 #include <Geom2d_Line.hxx>
+#include <Geom2d_Curve.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 
 // --- BRep builders (faces / wires / edges / solid primitives) ---
@@ -995,6 +996,38 @@ std::unique_ptr<TopoDS_Vertex> clone_vertex_handle(const TopoDS_Vertex& vertex) 
     return std::make_unique<TopoDS_Vertex>(vertex);
 }
 
+
+rust::Vec<PCurveData> face_edge_pcurves(const TopoDS_Face& face, const TopoDS_Edge& edge, uint32_t samples) {
+    rust::Vec<PCurveData> out;
+    if (face.IsNull() || edge.IsNull() || samples < 2) return out;
+    TopLoc_Location location;
+    Handle(Geom_Surface) surface = BRep_Tool::Surface(face, location);
+    if (surface.IsNull()) return out;
+    // An edge may have two p-curves on the same face when it is a seam.
+    // OCCT ranks these representations from 1; a non-seam edge normally has one.
+    for (int index = 1; index <= 2; ++index) {
+        Handle(Geom2d_Curve) curve;
+        Handle(Geom_Surface) curve_surface;
+        TopLoc_Location curve_location;
+        Standard_Real first = 0.0, last = 0.0;
+        BRep_Tool::CurveOnSurface(edge, curve, curve_surface, curve_location, first, last, index);
+        if (curve.IsNull() || curve_surface.IsNull()) continue;
+        PCurveData data;
+        data.index = static_cast<uint32_t>(index);
+        data.first = first;
+        data.last = last;
+        data.reversed = edge.Orientation() == TopAbs_REVERSED;
+        data.uv.reserve(static_cast<size_t>(samples) * 2);
+        for (uint32_t i = 0; i < samples; ++i) {
+            const double alpha = static_cast<double>(i) / static_cast<double>(samples - 1);
+            const gp_Pnt2d point = curve->Value(first + (last - first) * alpha);
+            data.uv.push_back(point.X());
+            data.uv.push_back(point.Y());
+        }
+        out.push_back(std::move(data));
+    }
+    return out;
+}
 
 NurbsSurfaceData face_nurbs_surface_data(const TopoDS_Face& face) {
     NurbsSurfaceData out;
