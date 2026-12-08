@@ -1315,8 +1315,9 @@ std::unique_ptr<TopoDS_Edge> make_nurbs_edge(
         previous = knot;
         multiplicity_sum += mult;
     }
-    if (multiplicity_sum != pole_count + static_cast<int>(degree) + 1)
-        throw std::runtime_error("NURBS multiplicity sum must equal pole_count + degree + 1");
+    const int expected_multiplicity_sum = pole_count + static_cast<int>(degree) + (periodic ? 0 : 1);
+    if (multiplicity_sum != expected_multiplicity_sum)
+        throw std::runtime_error("NURBS multiplicity sum is inconsistent with pole count, degree and periodicity");
     Handle(Geom_BSplineCurve) curve;
     if (weights.empty()) {
         curve = new Geom_BSplineCurve(poles_array, knots_array, mults_array, static_cast<int>(degree), periodic);

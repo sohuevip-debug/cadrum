@@ -38,8 +38,9 @@ impl Edge {
         {
             return Err(invalid("knots must be finite and strictly increasing, with valid matching multiplicities"));
         }
-        if multiplicities.iter().map(|m| *m as usize).sum::<usize>() != control_points.len() + degree as usize + 1 {
-            return Err(invalid("multiplicity sum must equal control_points.len() + degree + 1"));
+        let expected_multiplicity_sum = control_points.len() + degree as usize + if periodic { 0 } else { 1 };
+        if multiplicities.iter().map(|m| *m as usize).sum::<usize>() != expected_multiplicity_sum {
+            return Err(invalid("multiplicity sum is inconsistent with control point count, degree and periodicity"));
         }
         if !first.is_finite() || !last.is_finite() || last <= first {
             return Err(invalid("trim interval must be finite and increasing"));
