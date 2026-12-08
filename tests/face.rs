@@ -370,6 +370,15 @@ fn face_edge_pcurve_sampling_returns_uv_geometry() {
     assert_eq!(curve.points.len(), 17);
     assert!(curve.first.is_finite() && curve.last.is_finite() && curve.last > curve.first);
     assert!(curve.points.iter().all(|p| p.is_finite()));
+    assert!(curve.nurbs_found, "bounded line/circle p-curves should expose an exact NURBS basis");
+    assert!(curve.degree > 0);
+    assert!(curve.control_points.len() >= 2);
+    assert_eq!(curve.knots.len(), curve.multiplicities.len());
+    assert!(curve.control_points.iter().all(|p| p.is_finite()));
+    assert!(curve.knots.iter().all(|k| k.is_finite()));
+    assert!(curve.basis_first.is_finite() && curve.basis_last.is_finite()
+        && curve.basis_last > curve.basis_first);
+    assert!(curve.weights.is_empty() || curve.weights.len() == curve.control_points.len());
     let uv_delta = curve.points.last().unwrap() - curve.points.first().unwrap();
     assert!((uv_delta.x.abs() - TAU).abs() < 1e-6 && uv_delta.y.abs() < 1e-6,
         "a full circular edge on a cylinder spans one U period in UV space: {uv_delta:?}");
@@ -380,4 +389,7 @@ fn face_edge_pcurve_sampling_returns_uv_geometry() {
     assert_eq!(seam_curves.len(), 2, "a seam edge must retain both p-curves");
     assert!(seam_curves.iter().all(|curve| curve.points.len() == 17));
     assert!(seam_curves.iter().all(|curve| curve.points.iter().all(|p| p.is_finite())));
+    assert!(seam_curves.iter().all(|curve| curve.nurbs_found
+        && curve.degree > 0 && curve.control_points.len() >= 2),
+        "both seam representations must retain their exact NURBS bases");
 }
