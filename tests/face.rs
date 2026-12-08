@@ -393,3 +393,23 @@ fn face_edge_pcurve_sampling_returns_uv_geometry() {
         && curve.degree > 0 && curve.control_points.len() >= 2),
         "both seam representations must retain their exact NURBS bases");
 }
+
+
+#[test]
+fn planar_circle_pcurve_converts_to_exact_rational_nurbs() {
+    let plane = at_origin(SurfaceKind::Plane);
+    let circle = Edge::circle(2.0, DVec3::Z).unwrap();
+    let face = Face::face(&plane, [&circle]).unwrap();
+    let curves = face.pcurves_for_edge(&circle, 33).unwrap();
+    assert_eq!(curves.len(), 1);
+    let curve = &curves[0];
+    assert!(curve.nurbs_found);
+    assert!(curve.rational, "a circular p-curve must remain rational");
+    assert!(curve.degree >= 2);
+    assert!(!curve.weights.is_empty());
+    assert_eq!(curve.weights.len(), curve.control_points.len());
+    assert!(curve.weights.iter().all(|weight| weight.is_finite() && *weight > 0.0));
+    assert_eq!(curve.knots.len(), curve.multiplicities.len());
+    assert!(curve.control_points.iter().all(|point| point.is_finite()));
+    assert!(curve.points.iter().all(|point| point.is_finite()));
+}
