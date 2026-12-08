@@ -991,12 +991,80 @@ std::unique_ptr<TopoDS_Vertex> clone_vertex_handle(const TopoDS_Vertex& vertex) 
 }
 
 
+NurbsSurfaceData face_nurbs_surface_data(const TopoDS_Face& face) {
+    NurbsSurfaceData out;
+    if (face.IsNull()) return out;
+    TopLoc_Location location;
+    Handle(Geom_Surface) base = BRep_Tool::Surface(face, location);
+    Handle(Geom_BSplineSurface) spline = Handle(Geom_BSplineSurface)::DownCast(base);
+    if (spline.IsNull()) return out;
+    Handle(Geom_BSplineSurface) world = Handle(Geom_BSplineSurface)::DownCast(spline->Copy());
+    if (!location.IsIdentity()) world->Transform(location.Transformation());
+    out.found = true;
+    out.rational = world->IsURational() || world->IsVRational();
+    out.u_periodic = world->IsUPeriodic();
+    out.v_periodic = world->IsVPeriodic();
+    out.reversed = face.Orientation() == TopAbs_REVERSED;
+    out.nu = static_cast<uint32_t>(world->NbUPoles());
+    out.nv = static_cast<uint32_t>(world->NbVPoles());
+    out.u_degree = static_cast<uint32_t>(world->UDegree());
+    out.v_degree = static_cast<uint32_t>(world->VDegree());
+    BRepTools::UVBounds(face, out.u_first, out.u_last, out.v_first, out.v_last);
+    out.poles.reserve(static_cast<size_t>(out.nu) * out.nv * 3);
+    for (int i = 1; i <= world->NbUPoles(); ++i) {
+        for (int j = 1; j <= world->NbVPoles(); ++j) {
+            const gp_Pnt& p = world->Pole(i, j);
+            out.poles.push_back(p.X()); out.poles.push_back(p.Y()); out.poles.push_back(p.Z());
+            if (out.rational) out.weights.push_back(world->Weight(i, j));
+        }
+    }
+    for (int i = 1; i <= world->NbUKnots(); ++i) {
+        out.u_knots.push_back(world->UKnot(i));
+        out.u_multiplicities.push_back(world->UMultiplicity(i));
+    }
+    for (int i = 1; i <= world->NbVKnots(); ++i) {
+        out.v_knots.push_back(world->VKnot(i));
+        out.v_multiplicities.push_back(world->VMultiplicity(i));
+    }
+    return out;
+}
+
 uint64_t face_tshape_id(const TopoDS_Face& face) {
     return reinterpret_cast<uint64_t>(face.TShape().get());
 }
 
 uint64_t solid_tshape_id(const TopoDS_Solid& shape) {
     return reinterpret_cast<uint64_t>(shape.TShape().get());
+}
+
+NurbsCurveData edge_nurbs_curve_data(const TopoDS_Edge& edge) {
+    NurbsCurveData out;
+    if (edge.IsNull()) return out;
+    TopLoc_Location location;
+    Standard_Real first = 0.0, last = 0.0;
+    Handle(Geom_Curve) base = BRep_Tool::Curve(edge, location, first, last);
+    Handle(Geom_BSplineCurve) spline = Handle(Geom_BSplineCurve)::DownCast(base);
+    if (spline.IsNull()) return out;
+    Handle(Geom_BSplineCurve) world = Handle(Geom_BSplineCurve)::DownCast(spline->Copy());
+    if (!location.IsIdentity()) world->Transform(location.Transformation());
+    out.found = true;
+    out.rational = world->IsRational();
+    out.periodic = world->IsPeriodic();
+    out.reversed = edge.Orientation() == TopAbs_REVERSED;
+    out.degree = static_cast<uint32_t>(world->Degree());
+    out.first = first;
+    out.last = last;
+    out.poles.reserve(static_cast<size_t>(world->NbPoles()) * 3);
+    for (int i = 1; i <= world->NbPoles(); ++i) {
+        const gp_Pnt& p = world->Pole(i);
+        out.poles.push_back(p.X()); out.poles.push_back(p.Y()); out.poles.push_back(p.Z());
+        if (out.rational) out.weights.push_back(world->Weight(i));
+    }
+    for (int i = 1; i <= world->NbKnots(); ++i) {
+        out.knots.push_back(world->Knot(i));
+        out.multiplicities.push_back(world->Multiplicity(i));
+    }
+    return out;
 }
 
 uint64_t edge_tshape_id(const TopoDS_Edge& edge) {

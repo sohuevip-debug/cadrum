@@ -32,6 +32,8 @@ struct RustWriter;
 // Forward-declare shared structs (defined by cxx in ffi.rs.h)
 struct MeshData;
 struct StepAssemblyNodeData;
+struct NurbsCurveData;
+struct NurbsSurfaceData;
 
 // ==================== Shape I/O (streambuf callback) ====================
 
@@ -53,6 +55,8 @@ uint64_t generic_shape_tshape_id(const TopoDS_Shape& shape);
 bool generic_shape_is_valid(const TopoDS_Shape& shape);
 std::unique_ptr<TopoDS_Shape> clone_shape_handle(const TopoDS_Shape& shape);
 void write_brep_shape(const TopoDS_Shape& shape, RustWriter& writer);
+NurbsCurveData edge_nurbs_curve_data(const TopoDS_Edge& edge);
+NurbsSurfaceData face_nurbs_surface_data(const TopoDS_Face& face);
 std::unique_ptr<TopoDS_Solid> shape_as_solid(const TopoDS_Shape& shape);
 std::unique_ptr<TopoDS_Shell> shape_as_shell(const TopoDS_Shape& shape);
 std::unique_ptr<TopoDS_Face> shape_as_face(const TopoDS_Shape& shape);

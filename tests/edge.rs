@@ -140,6 +140,15 @@ fn nurbs_edge_preserves_rational_basis_and_trim() {
         .expect("valid rational quadratic NURBS");
     assert!((edge.start_point() - DVec3::X).length() < TOL);
     assert!((edge.end_point() - DVec3::Y).length() < TOL);
+    let basis = edge.nurbs_data().expect("OCCT returns the exact NURBS basis");
+    assert_eq!(basis.degree, 2);
+    assert!(!basis.weights.is_empty());
+    assert_eq!(basis.control_points, poles);
+    assert_eq!(basis.weights.len(), 3);
+    assert!((basis.weights[1] - w).abs() < TOL);
+    assert_eq!(basis.knots, vec![0.0, 1.0]);
+    assert_eq!(basis.multiplicities, vec![3, 3]);
+    assert!(!basis.reversed);
     let (point, tangent) = edge.project(DVec3::new(0.7, 0.7, 0.0));
     assert!((point.length() - 1.0).abs() < 1e-5, "rational arc radius={}", point.length());
     assert!(tangent.is_finite());

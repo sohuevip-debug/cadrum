@@ -188,6 +188,16 @@ fn exact_nurbs_surface_face_constructs_with_boundary() {
     assert!(face.area() > 1.0);
     assert_eq!(face.iter_edge().count(),4);
     assert!(face.surface().is_none());
+    let basis = face.nurbs_surface_data().expect("exact NURBS surface basis");
+    assert_eq!((basis.nu, basis.nv), (2, 2));
+    assert_eq!((basis.u_degree, basis.v_degree), (1, 1));
+    assert_eq!(basis.control_points, poles);
+    assert_eq!(basis.u_knots, vec![0.0, 1.0]);
+    assert_eq!(basis.v_knots, vec![0.0, 1.0]);
+    assert_eq!(basis.u_multiplicities, vec![2, 2]);
+    assert_eq!(basis.v_multiplicities, vec![2, 2]);
+    assert!((basis.u_trim[1] - basis.u_trim[0]).abs() > 0.0);
+    assert!((basis.v_trim[1] - basis.v_trim[0]).abs() > 0.0);
 }
 
 #[test]

@@ -4,6 +4,42 @@ use std::io::{Read, Write};
 mod ffi_bridge {
 
 	// Shared XDE node metadata returned from C++
+	struct NurbsCurveData {
+		found: bool,
+		rational: bool,
+		periodic: bool,
+		reversed: bool,
+		degree: u32,
+		first: f64,
+		last: f64,
+		poles: Vec<f64>,
+		weights: Vec<f64>,
+		knots: Vec<f64>,
+		multiplicities: Vec<i32>,
+	}
+
+	struct NurbsSurfaceData {
+		found: bool,
+		rational: bool,
+		u_periodic: bool,
+		v_periodic: bool,
+		reversed: bool,
+		nu: u32,
+		nv: u32,
+		u_degree: u32,
+		v_degree: u32,
+		u_first: f64,
+		u_last: f64,
+		v_first: f64,
+		v_last: f64,
+		poles: Vec<f64>,
+		weights: Vec<f64>,
+		u_knots: Vec<f64>,
+		u_multiplicities: Vec<i32>,
+		v_knots: Vec<f64>,
+		v_multiplicities: Vec<i32>,
+	}
+
 	struct StepAssemblyNodeData {
 		name: String,
 		parent_index: u32,
@@ -137,8 +173,10 @@ mod ffi_bridge {
 		// ==================== Face Methods ====================
 
 		fn face_tshape_id(face: &TopoDS_Face) -> u64;
+		fn face_nurbs_surface_data(face: &TopoDS_Face) -> NurbsSurfaceData;
 		fn solid_tshape_id(solid: &TopoDS_Solid) -> u64;
 		fn edge_tshape_id(edge: &TopoDS_Edge) -> u64;
+		fn edge_nurbs_curve_data(edge: &TopoDS_Edge) -> NurbsCurveData;
 
 		fn face_surface(face: &TopoDS_Face, ox: &mut f64, oy: &mut f64, oz: &mut f64, zx: &mut f64, zy: &mut f64, zz: &mut f64, xx: &mut f64, xy: &mut f64, xz: &mut f64, p1: &mut f64, p2: &mut f64) -> u32;
 		fn face_surface_area(face: &TopoDS_Face) -> f64;

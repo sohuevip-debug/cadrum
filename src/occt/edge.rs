@@ -10,6 +10,14 @@ pub struct Edge {
 }
 
 impl Edge {
+    /// Read the exact NURBS basis underlying this edge, if it is a B-spline.
+    /// Pole coordinates include the edge's TopLoc_Location; trim and orientation
+    /// remain explicit so callers can reconstruct the same topological edge.
+    pub fn nurbs_data(&self) -> Option<super::nurbs::NurbsCurveData> {
+        let raw = ffi::edge_nurbs_curve_data(&self.inner);
+        raw.found.then(|| super::nurbs::NurbsCurveData::from(raw))
+    }
+
     /// Extract unique exact edges from a BinTools BREP shape.
     pub fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Vec<Self>, Error> {
         let mut bytes = Vec::new();

@@ -18,6 +18,13 @@ pub struct Face {
 }
 
 impl Face {
+    /// Read the exact tensor-product NURBS basis underlying this face, if present.
+    /// Trimming remains available through the face's original wire/edge topology.
+    pub fn nurbs_surface_data(&self) -> Option<super::nurbs::NurbsSurfaceData> {
+        let raw = ffi::face_nurbs_surface_data(&self.inner);
+        raw.found.then(|| super::nurbs::NurbsSurfaceData::from(raw))
+    }
+
     /// Extract unique exact faces from a BinTools BREP shape.
     pub fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Vec<Self>, Error> {
         let mut bytes = Vec::new();
