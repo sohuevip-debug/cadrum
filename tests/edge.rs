@@ -143,7 +143,7 @@ fn nurbs_edge_preserves_rational_basis_and_trim() {
     let basis = edge.nurbs_data().expect("OCCT returns the exact NURBS basis");
     assert_eq!(basis.degree, 2);
     assert!(!basis.weights.is_empty());
-    assert_eq!(basis.control_points, poles);
+    assert_eq!(basis.control_points.as_slice(), &poles);
     assert_eq!(basis.weights.len(), 3);
     assert!((basis.weights[1] - w).abs() < TOL);
     assert_eq!(basis.knots, vec![0.0, 1.0]);
@@ -159,4 +159,30 @@ fn nurbs_edge_rejects_invalid_basis() {
     let poles = [DVec3::ZERO, DVec3::X, DVec3::Y];
     assert!(Edge::nurbs(&poles, &[], &[0.0, 1.0], &[2, 2], 2, false, 0.0, 1.0).is_err());
     assert!(Edge::nurbs(&poles, &[1.0, 0.0, 1.0], &[0.0, 1.0], &[3, 3], 2, false, 0.0, 1.0).is_err());
+}
+
+
+#[test]
+fn rational_nurbs_curve_basis_survives_brep_round_trip() {
+    let w = 2.0_f64.sqrt() / 2.0;
+    let arc = Edge::nurbs(
+        &[DVec3::X, DVec3::new(1.0, 1.0, 0.0), DVec3::Y],
+        &[1.0, w, 1.0], &[0.0, 1.0], &[3, 3], 2, false, 0.0, 1.0,
+    ).unwrap();
+    let close_a = Edge::line(DVec3::Y, DVec3::ZERO).unwrap();
+    let close_b = Edge::line(DVec3::ZERO, DVec3::X).unwrap();
+    let face = Face::face(
+        &cadrum::Surface { origin: DVec3::ZERO, axis_z: DVec3::Z, axis_x: DVec3::X, kind: cadrum::SurfaceKind::Plane },
+        &[arc, close_a, close_b],
+    ).unwrap();
+    let shell = cadrum::Shell::sew([&face], 1.0e-7).unwrap();
+    let mut bytes = Vec::new();
+    cadrum::Shell::write_brep([&shell], &mut bytes).unwrap();
+    let mut input = std::io::Cursor::new(bytes);
+    let edges = Edge::read_brep(&mut input).unwrap();
+    let data = edges.iter().find_map(Edge::nurbs_data).expect("NURBS edge basis survives BREP");
+    assert_eq!(data.degree, 2);
+    assert_eq!(data.control_points.len(), 3);
+    assert_eq!(data.weights.len(), 3);
+    assert!((data.weights[1] - w).abs() < TOL);
 }

@@ -191,13 +191,22 @@ fn exact_nurbs_surface_face_constructs_with_boundary() {
     let basis = face.nurbs_surface_data().expect("exact NURBS surface basis");
     assert_eq!((basis.nu, basis.nv), (2, 2));
     assert_eq!((basis.u_degree, basis.v_degree), (1, 1));
-    assert_eq!(basis.control_points, poles);
+    assert_eq!(basis.control_points.as_slice(), &poles);
     assert_eq!(basis.u_knots, vec![0.0, 1.0]);
     assert_eq!(basis.v_knots, vec![0.0, 1.0]);
     assert_eq!(basis.u_multiplicities, vec![2, 2]);
     assert_eq!(basis.v_multiplicities, vec![2, 2]);
     assert!((basis.u_trim[1] - basis.u_trim[0]).abs() > 0.0);
     assert!((basis.v_trim[1] - basis.v_trim[0]).abs() > 0.0);
+    let shell = cadrum::Shell::sew([&face], 1.0e-7).unwrap();
+    let mut bytes = Vec::new();
+    cadrum::Shell::write_brep([&shell], &mut bytes).unwrap();
+    let mut input = std::io::Cursor::new(bytes);
+    let restored = Face::read_brep(&mut input).unwrap();
+    let restored_basis = restored[0].nurbs_surface_data().expect("NURBS surface survives BREP");
+    assert_eq!((restored_basis.nu, restored_basis.nv), (2, 2));
+    assert_eq!(restored_basis.control_points.as_slice(), &poles);
+
 }
 
 #[test]
