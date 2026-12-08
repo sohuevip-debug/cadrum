@@ -123,7 +123,7 @@ pub struct StepAssemblyData {
 }
 
 pub struct Solid {
-	inner: cxx::UniquePtr<ffi::TopoDS_Solid>,
+	pub(crate) inner: cxx::UniquePtr<ffi::TopoDS_Solid>,
 	edges: OnceLock<Vec<Edge>>,
 	faces: OnceLock<Vec<Face>>,
 	// Keyed by a face's TShape id, or by `Solid::id()` for the solid as a whole; a face colour wins. Other solids' keys may be present (`from_ffi`).

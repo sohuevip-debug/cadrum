@@ -2268,6 +2268,36 @@ bool generic_shape_is_valid(const TopoDS_Shape& shape) {
 std::unique_ptr<TopoDS_Shape> clone_shape_handle(const TopoDS_Shape& shape) {
     return std::make_unique<TopoDS_Shape>(shape);
 }
+static void require_shape_kind(const TopoDS_Shape& shape, TopAbs_ShapeEnum expected, const char* label) {
+    if (shape.IsNull() || shape.ShapeType() != expected) {
+        throw std::runtime_error(std::string("shape is not a ") + label);
+    }
+}
+std::unique_ptr<TopoDS_Solid> shape_as_solid(const TopoDS_Shape& shape) {
+    require_shape_kind(shape, TopAbs_SOLID, "solid");
+    return std::make_unique<TopoDS_Solid>(TopoDS::Solid(shape));
+}
+std::unique_ptr<TopoDS_Shell> shape_as_shell(const TopoDS_Shape& shape) {
+    require_shape_kind(shape, TopAbs_SHELL, "shell");
+    return std::make_unique<TopoDS_Shell>(TopoDS::Shell(shape));
+}
+std::unique_ptr<TopoDS_Face> shape_as_face(const TopoDS_Shape& shape) {
+    require_shape_kind(shape, TopAbs_FACE, "face");
+    return std::make_unique<TopoDS_Face>(TopoDS::Face(shape));
+}
+std::unique_ptr<TopoDS_Wire> shape_as_wire(const TopoDS_Shape& shape) {
+    require_shape_kind(shape, TopAbs_WIRE, "wire");
+    return std::make_unique<TopoDS_Wire>(TopoDS::Wire(shape));
+}
+std::unique_ptr<TopoDS_Edge> shape_as_edge(const TopoDS_Shape& shape) {
+    require_shape_kind(shape, TopAbs_EDGE, "edge");
+    return std::make_unique<TopoDS_Edge>(TopoDS::Edge(shape));
+}
+std::unique_ptr<TopoDS_Vertex> shape_as_vertex(const TopoDS_Shape& shape) {
+    require_shape_kind(shape, TopAbs_VERTEX, "vertex");
+    return std::make_unique<TopoDS_Vertex>(TopoDS::Vertex(shape));
+}
+
 void write_brep_shape(const TopoDS_Shape& shape, RustWriter& writer) {
     if (shape.IsNull()) throw std::runtime_error("cannot write a null OCCT shape");
     RustWriteStreambuf sbuf(writer);

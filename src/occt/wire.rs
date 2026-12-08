@@ -10,6 +10,10 @@ pub struct Wire {
 }
 
 impl Wire {
+    pub(crate) fn from_inner(inner: cxx::UniquePtr<ffi::TopoDS_Wire>) -> Self {
+        Self { inner, edges: OnceLock::new() }
+    }
+
     pub fn read_brep<R: std::io::Read>(reader: &mut R) -> Result<Vec<Self>, Error> {
         let mut bytes = Vec::new();
         std::io::Read::read_to_end(reader, &mut bytes)?;

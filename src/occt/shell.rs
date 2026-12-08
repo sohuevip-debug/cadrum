@@ -9,6 +9,10 @@ pub struct Shell {
 }
 
 impl Shell {
+    pub(crate) fn from_inner(inner: cxx::UniquePtr<ffi::TopoDS_Shell>) -> Self {
+        Self { inner, faces: std::sync::OnceLock::new() }
+    }
+
     /// Write shells as a BinTools BREP compound. Topology is exact; no tessellation is serialized.
     pub fn write_brep<'a, W: std::io::Write>(
         shells: impl IntoIterator<Item = &'a Self>,

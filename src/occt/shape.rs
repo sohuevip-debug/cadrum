@@ -62,6 +62,39 @@ impl Shape {
     pub fn id(&self) -> u64 { ffi::generic_shape_tshape_id(&self.inner) }
     pub fn is_valid(&self) -> bool { ffi::generic_shape_is_valid(&self.inner) }
 
+
+    /// Shallow typed view when this node is a Solid. The returned wrapper shares
+    /// the original OCCT TShape; no geometry is rebuilt.
+    pub fn try_as_solid(&self) -> Result<super::solid::Solid, Error> {
+        let inner = ffi::shape_as_solid(&self.inner).map_err(|e| Error::Validation(e.what().into()))?;
+        Ok(super::solid::Solid::new(inner, Default::default(), Default::default()))
+    }
+
+    pub fn try_as_shell(&self) -> Result<super::shell::Shell, Error> {
+        let inner = ffi::shape_as_shell(&self.inner).map_err(|e| Error::Validation(e.what().into()))?;
+        Ok(super::shell::Shell::from_inner(inner))
+    }
+
+    pub fn try_as_face(&self) -> Result<super::face::Face, Error> {
+        let inner = ffi::shape_as_face(&self.inner).map_err(|e| Error::Validation(e.what().into()))?;
+        Ok(super::face::Face::new(inner))
+    }
+
+    pub fn try_as_wire(&self) -> Result<super::wire::Wire, Error> {
+        let inner = ffi::shape_as_wire(&self.inner).map_err(|e| Error::Validation(e.what().into()))?;
+        Ok(super::wire::Wire::from_inner(inner))
+    }
+
+    pub fn try_as_edge(&self) -> Result<super::edge::Edge, Error> {
+        let inner = ffi::shape_as_edge(&self.inner).map_err(|e| Error::Validation(e.what().into()))?;
+        Ok(super::edge::Edge { inner })
+    }
+
+    pub fn try_as_vertex(&self) -> Result<super::vertex::Vertex, Error> {
+        let inner = ffi::shape_as_vertex(&self.inner).map_err(|e| Error::Validation(e.what().into()))?;
+        Ok(super::vertex::Vertex { inner })
+    }
+
     /// Direct children only. Repeated calls return fresh shallow handles sharing
     /// the original OCCT TShapes; recurse explicitly to preserve tree boundaries.
     pub fn children(&self) -> Vec<Self> {

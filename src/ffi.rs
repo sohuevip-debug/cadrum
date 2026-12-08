@@ -56,6 +56,12 @@ mod ffi_bridge {
 		fn generic_shape_is_valid(shape: &TopoDS_Shape) -> bool;
 		fn clone_shape_handle(shape: &TopoDS_Shape) -> UniquePtr<TopoDS_Shape>;
 		fn write_brep_shape(shape: &TopoDS_Shape, writer: &mut RustWriter) -> Result<()>;
+		fn shape_as_solid(shape: &TopoDS_Shape) -> Result<UniquePtr<TopoDS_Solid>>;
+		fn shape_as_shell(shape: &TopoDS_Shape) -> Result<UniquePtr<TopoDS_Shell>>;
+		fn shape_as_face(shape: &TopoDS_Shape) -> Result<UniquePtr<TopoDS_Face>>;
+		fn shape_as_wire(shape: &TopoDS_Shape) -> Result<UniquePtr<TopoDS_Wire>>;
+		fn shape_as_edge(shape: &TopoDS_Shape) -> Result<UniquePtr<TopoDS_Edge>>;
+		fn shape_as_vertex(shape: &TopoDS_Shape) -> Result<UniquePtr<TopoDS_Vertex>>;
 		fn read_brep_vertex_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Vertex>>>;
 		fn write_brep_stream(shape: &CxxVector<TopoDS_Solid>, writer: &mut RustWriter) -> Result<()>;
 		fn write_brep_shell_stream(shells: &CxxVector<TopoDS_Shell>, writer: &mut RustWriter) -> Result<()>;

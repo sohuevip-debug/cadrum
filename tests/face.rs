@@ -278,13 +278,17 @@ fn generic_shape_reader_preserves_compound_child_hierarchy() {
     let faces = shells[0].children();
     assert_eq!(faces.len(), 1);
     assert_eq!(faces[0].kind(), cadrum::ShapeKind::Face);
+    let typed_face = faces[0].try_as_face().unwrap();
+    assert!((typed_face.area() - 2.0).abs() < 1.0e-8);
     let wires = faces[0].children();
     assert_eq!(wires.len(), 1);
     assert_eq!(wires[0].kind(), cadrum::ShapeKind::Wire);
+    assert_eq!(wires[0].try_as_wire().unwrap().iter_edge().count(), 4);
     let edges = wires[0].children();
     assert_eq!(edges.len(), 4);
     assert!(edges.iter().all(|edge| edge.kind() == cadrum::ShapeKind::Edge));
     assert!(edges.iter().all(|edge| edge.is_valid()));
+    assert!(edges[0].try_as_edge().is_ok());
     let mut restored = Vec::new();
     root.write_brep(&mut restored).unwrap();
     let mut round_trip = std::io::Cursor::new(restored);
