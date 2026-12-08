@@ -10,6 +10,22 @@ pub struct Edge {
 }
 
 impl Edge {
+    /// True when the edge's two topological vertices are the same.
+    pub fn is_closed(&self) -> bool {
+        ffi::edge_is_closed(&self.inner)
+    }
+
+    /// True when this edge is a seam on the supplied face (two face p-curves).
+    /// Seam status is face-relative; an edge can be a seam on one face and not another.
+    pub fn is_seam_on(&self, face: &super::face::Face) -> bool {
+        ffi::edge_is_seam_on_face(&self.inner, &face.inner)
+    }
+
+    /// Read exact topology flags and the stored parametric range for this edge.
+    pub fn topology_data(&self) -> super::nurbs::EdgeTopologyData {
+        super::nurbs::EdgeTopologyData::from(ffi::edge_topology_data(&self.inner))
+    }
+
     /// Read the exact NURBS basis underlying this edge, if it is a B-spline.
     /// Pole coordinates include the edge's TopLoc_Location; trim and orientation
     /// remain explicit so callers can reconstruct the same topological edge.

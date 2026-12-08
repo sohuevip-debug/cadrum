@@ -1076,6 +1076,25 @@ uint64_t edge_tshape_id(const TopoDS_Edge& edge) {
     return reinterpret_cast<uint64_t>(edge.TShape().get());
 }
 
+EdgeTopologyData edge_topology_data(const TopoDS_Edge& edge) {
+    EdgeTopologyData out{};
+    if (edge.IsNull()) return out;
+    out.tolerance = BRep_Tool::Tolerance(edge);
+    BRep_Tool::Range(edge, out.first, out.last);
+    out.degenerated = BRep_Tool::Degenerated(edge);
+    out.same_parameter = BRep_Tool::SameParameter(edge);
+    out.same_range = BRep_Tool::SameRange(edge);
+    return out;
+}
+
+bool edge_is_closed(const TopoDS_Edge& edge) {
+    return !edge.IsNull() && BRep_Tool::IsClosed(edge);
+}
+
+bool edge_is_seam_on_face(const TopoDS_Edge& edge, const TopoDS_Face& face) {
+    return !edge.IsNull() && !face.IsNull() && BRep_Tool::IsClosed(edge, face);
+}
+
 double face_surface_area(const TopoDS_Face& face) {
     GProp_GProps props;
     BRepGProp::SurfaceProperties(face, props);

@@ -198,3 +198,11 @@ fn edge_topology_metadata_reports_tolerance_range_and_consistency() {
     assert!(data.same_parameter);
     assert!(data.same_range);
 }
+
+#[test]
+fn edge_closed_and_face_relative_seam_queries() {
+    let circle = Edge::circle(2.0, DVec3::Z).unwrap();
+    let line = Edge::line(DVec3::ZERO, DVec3::X).unwrap();
+    assert!(circle.is_closed());
+    assert!(!line.is_closed());
+}
