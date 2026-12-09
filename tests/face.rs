@@ -382,6 +382,27 @@ fn generic_root_round_trip_handles_solid_and_shell_roots() {
     let typed_vertex = generic_vertex.try_as_vertex().unwrap();
     let generic_vertex_root = cadrum::Shape::from_vertex(&typed_vertex);
     assert_eq!(generic_vertex_root.id(), generic_vertex.id());
+
+    // Generic BREP I/O must preserve a standalone root of every topology kind,
+    // not silently wrap it in a compound or coerce it to a solid.
+    let round_trip = |root: &cadrum::Shape, expected: cadrum::ShapeKind| {
+        let mut bytes = Vec::new();
+        root.write_brep(&mut bytes).unwrap();
+        let mut cursor = std::io::Cursor::new(bytes);
+        let restored = cadrum::Shape::read_brep(&mut cursor).unwrap();
+        assert_eq!(restored.kind(), expected);
+        assert!(restored.is_valid());
+        restored
+    };
+    for (root, kind) in [
+        (&generic_face, cadrum::ShapeKind::Face),
+        (&generic_wire_root, cadrum::ShapeKind::Wire),
+        (&generic_edge_root, cadrum::ShapeKind::Edge),
+        (&generic_vertex_root, cadrum::ShapeKind::Vertex),
+    ] {
+        let restored = round_trip(root, kind);
+        assert_eq!(restored.kind(), kind);
+    }
 }
 
 #[test]
