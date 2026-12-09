@@ -32,6 +32,28 @@ impl ShapeKind {
     }
 }
 
+/// Topological orientation stored by OCCT on a shape occurrence.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ShapeOrientation {
+    Forward,
+    Reversed,
+    Internal,
+    External,
+    Other,
+}
+
+impl ShapeOrientation {
+    fn from_occt(value: i32) -> Self {
+        match value {
+            0 => Self::Forward,
+            1 => Self::Reversed,
+            2 => Self::Internal,
+            3 => Self::External,
+            _ => Self::Other,
+        }
+    }
+}
+
 /// Type-erased TopoDS_Shape handle. Unlike the typed Solid reader, this keeps
 /// the BREP root kind and allows traversal through the original direct-child
 /// hierarchy without flattening compounds or rebuilding shared sub-shapes.
@@ -91,6 +113,27 @@ impl Shape {
 
     pub fn kind(&self) -> ShapeKind { ShapeKind::from_occt(ffi::generic_shape_kind(&self.inner)) }
     pub fn id(&self) -> u64 { ffi::generic_shape_tshape_id(&self.inner) }
+
+    /// Orientation of this occurrence in its parent topology.
+    pub fn orientation(&self) -> ShapeOrientation {
+        ShapeOrientation::from_occt(ffi::generic_shape_orientation(&self.inner))
+    }
+
+    /// Cumulative placement as a column-major 4x4 affine matrix in world space.
+    /// The returned matrix includes the location inherited from parent shapes.
+    pub fn location(&self) -> glam::DMat4 {
+        let values = ffi::generic_shape_location(&self.inner);
+        if values.len() != 12 {
+            return glam::DMat4::IDENTITY;
+        }
+        glam::DMat4::from_cols_array(&[
+            values[0], values[4], values[8], 0.0,
+            values[1], values[5], values[9], 0.0,
+            values[2], values[6], values[10], 0.0,
+            values[3], values[7], values[11], 1.0,
+        ])
+    }
+
     pub fn is_valid(&self) -> bool { ffi::generic_shape_is_valid(&self.inner) }
 
 

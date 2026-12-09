@@ -2463,6 +2463,20 @@ int32_t generic_shape_kind(const TopoDS_Shape& shape) {
 uint64_t generic_shape_tshape_id(const TopoDS_Shape& shape) {
     return shape.IsNull() ? 0 : reinterpret_cast<uint64_t>(shape.TShape().get());
 }
+int32_t generic_shape_orientation(const TopoDS_Shape& shape) {
+    return shape.IsNull() ? -1 : static_cast<int32_t>(shape.Orientation());
+}
+rust::Vec<double> generic_shape_location(const TopoDS_Shape& shape) {
+    rust::Vec<double> out;
+    if (shape.IsNull()) return out;
+    const gp_Trsf transform = shape.Location().Transformation();
+    for (int row = 1; row <= 3; ++row) {
+        for (int column = 1; column <= 4; ++column) {
+            out.push_back(transform.Value(row, column));
+        }
+    }
+    return out;
+}
 bool generic_shape_is_valid(const TopoDS_Shape& shape) {
     return !shape.IsNull() && BRepCheck_Analyzer(shape).IsValid();
 }

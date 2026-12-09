@@ -116,6 +116,8 @@ mod ffi_bridge {
 		fn shape_children(shape: &TopoDS_Shape) -> UniquePtr<CxxVector<TopoDS_Shape>>;
 		fn generic_shape_kind(shape: &TopoDS_Shape) -> i32;
 		fn generic_shape_tshape_id(shape: &TopoDS_Shape) -> u64;
+		fn generic_shape_orientation(shape: &TopoDS_Shape) -> i32;
+		fn generic_shape_location(shape: &TopoDS_Shape) -> Vec<f64>;
 		fn generic_shape_is_valid(shape: &TopoDS_Shape) -> bool;
 		fn clone_shape_handle(shape: &TopoDS_Shape) -> UniquePtr<TopoDS_Shape>;
 		fn write_brep_shape(shape: &TopoDS_Shape, writer: &mut RustWriter) -> Result<()>;

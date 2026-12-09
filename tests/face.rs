@@ -358,6 +358,8 @@ fn generic_root_round_trip_handles_solid_and_shell_roots() {
     let generic_face = cadrum::Shape::from_face(&face);
     assert_eq!(generic_face.kind(), cadrum::ShapeKind::Face);
     assert_eq!(generic_face.id(), face.id());
+    assert_eq!(generic_face.orientation(), cadrum::ShapeOrientation::Forward);
+    assert_eq!(generic_face.location(), glam::DMat4::IDENTITY);
     assert!(generic_face.try_as_face().unwrap().is_valid());
 
     let generic_wire = generic_face.children().into_iter().next().unwrap();
@@ -370,6 +372,11 @@ fn generic_root_round_trip_handles_solid_and_shell_roots() {
     let typed_edge = generic_edge.try_as_edge().unwrap();
     let generic_edge_root = cadrum::Shape::from_edge(&typed_edge);
     assert_eq!(generic_edge_root.id(), generic_edge.id());
+
+    let translated_edge = typed_edge.shallow().translate(DVec3::new(3.0, -2.0, 5.0));
+    let translated_root = cadrum::Shape::from_edge(&translated_edge);
+    let translated_origin = translated_root.location().transform_point3(DVec3::ZERO);
+    assert!((translated_origin - DVec3::new(3.0, -2.0, 5.0)).length() < 1.0e-9);
 
     let generic_vertex = generic_edge.children().into_iter().next().unwrap();
     let typed_vertex = generic_vertex.try_as_vertex().unwrap();

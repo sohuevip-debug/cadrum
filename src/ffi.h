@@ -54,6 +54,8 @@ std::unique_ptr<TopoDS_Shape> read_brep_root(rust::Slice<const uint8_t> data);
 std::unique_ptr<std::vector<TopoDS_Shape>> shape_children(const TopoDS_Shape& shape);
 int32_t generic_shape_kind(const TopoDS_Shape& shape);
 uint64_t generic_shape_tshape_id(const TopoDS_Shape& shape);
+int32_t generic_shape_orientation(const TopoDS_Shape& shape);
+rust::Vec<double> generic_shape_location(const TopoDS_Shape& shape);
 bool generic_shape_is_valid(const TopoDS_Shape& shape);
 std::unique_ptr<TopoDS_Shape> clone_shape_handle(const TopoDS_Shape& shape);
 void write_brep_shape(const TopoDS_Shape& shape, RustWriter& writer);
