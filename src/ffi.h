@@ -486,6 +486,7 @@ std::unique_ptr<std::vector<TopoDS_Face>> shell_faces(const TopoDS_Shell& shell)
 std::unique_ptr<TopoDS_Shell> clone_shell_handle(const TopoDS_Shell& shell);
 uint64_t solid_tshape_id(const TopoDS_Solid& shape);
 uint64_t edge_tshape_id(const TopoDS_Edge& edge);
+bool edge_is_same(const TopoDS_Edge& a, const TopoDS_Edge& b);
 
 double face_surface_area(const TopoDS_Face& face);
 // The face's elementary surface as its STEP axis2_placement_3d-shaped
