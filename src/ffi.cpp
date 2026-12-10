@@ -7,6 +7,7 @@
 
 // --- Standard / exceptions ---
 #include <Standard_Failure.hxx>
+#include <Precision.hxx>
 #include <stdexcept>
 
 // --- Topology types & navigation ---
@@ -230,6 +231,8 @@ std::unique_ptr<TopoDS_Solid> make_half_space(
     double ox, double oy, double oz,
     double nx, double ny, double nz)
 {
+    double len = std::sqrt(nx*nx + ny*ny + nz*nz);
+    if (len < Precision::Confusion()) return nullptr;
     gp_Pnt origin(ox, oy, oz);
     gp_Dir normal(nx, ny, nz);
     gp_Pln plane(origin, normal);
@@ -240,11 +243,16 @@ std::unique_ptr<TopoDS_Solid> make_half_space(
     // Reference point is on the SAME side as the normal.
     // BRepPrimAPI_MakeHalfSpace fills the ref_point side,
     // so the solid occupies the half-space where the normal points.
-    double len = std::sqrt(nx*nx + ny*ny + nz*nz);
     gp_Pnt ref_point(ox + nx/len, oy + ny/len, oz + nz/len);
 
-    BRepPrimAPI_MakeHalfSpace maker(face, ref_point);
-    return std::make_unique<TopoDS_Solid>(maker.Solid());
+    try {
+        BRepPrimAPI_MakeHalfSpace maker(face, ref_point);
+        return std::make_unique<TopoDS_Solid>(maker.Solid());
+    } catch (const Standard_Failure&) {
+        return nullptr;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
 }
 
 std::unique_ptr<TopoDS_Face> make_nurbs_face(
@@ -418,8 +426,17 @@ std::unique_ptr<TopoDS_Solid> make_box(
     double dy = maxy - miny;
     double dz = maxz - minz;
 
-    BRepPrimAPI_MakeBox maker(p_min, dx, dy, dz);
-    return std::make_unique<TopoDS_Solid>(maker.Solid());
+    // Degenerate or extreme inputs make BRepPrimAPI_MakeBox raise
+    // Standard_Failure. Null propagates to Rust; shape_is_valid(null) is
+    // false, so callers treat the solid as invalid instead of aborting.
+    try {
+        BRepPrimAPI_MakeBox maker(p_min, dx, dy, dz);
+        return std::make_unique<TopoDS_Solid>(maker.Solid());
+    } catch (const Standard_Failure&) {
+        return nullptr;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
 }
 
 std::unique_ptr<TopoDS_Solid> make_cylinder(
@@ -431,8 +448,14 @@ std::unique_ptr<TopoDS_Solid> make_cylinder(
     gp_Dir direction(dx, dy, dz);
     gp_Ax2 axis(center, direction);
 
-    BRepPrimAPI_MakeCylinder maker(axis, radius, height);
-    return std::make_unique<TopoDS_Solid>(maker.Solid());
+    try {
+        BRepPrimAPI_MakeCylinder maker(axis, radius, height);
+        return std::make_unique<TopoDS_Solid>(maker.Solid());
+    } catch (const Standard_Failure&) {
+        return nullptr;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
 }
 
 std::unique_ptr<TopoDS_Solid> make_sphere(
@@ -440,8 +463,14 @@ std::unique_ptr<TopoDS_Solid> make_sphere(
     double radius)
 {
     gp_Pnt center(cx, cy, cz);
-    BRepPrimAPI_MakeSphere maker(center, radius);
-    return std::make_unique<TopoDS_Solid>(maker.Solid());
+    try {
+        BRepPrimAPI_MakeSphere maker(center, radius);
+        return std::make_unique<TopoDS_Solid>(maker.Solid());
+    } catch (const Standard_Failure&) {
+        return nullptr;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
 }
 
 std::unique_ptr<TopoDS_Solid> make_cone(
@@ -452,8 +481,23 @@ std::unique_ptr<TopoDS_Solid> make_cone(
     gp_Pnt center(px, py, pz);
     gp_Dir direction(dx, dy, dz);
     gp_Ax2 axis(center, direction);
-    BRepPrimAPI_MakeCone maker(axis, r1, r2, height);
-    return std::make_unique<TopoDS_Solid>(maker.Solid());
+    // A cone with equal end radii is exactly a cylinder. BRepPrimAPI_MakeCone
+    // constructs a gp_Cone whose semi-angle is atan2(height, r1 - r2), so
+    // r1 == r2 raises Standard_ConstructionError (division by a zero span)
+    // even though the shape itself is perfectly valid. Route it to the
+    // cylinder primitive instead of letting the exception escape the FFI
+    // boundary (a foreign exception aborts the Rust host).
+    if (std::abs(r1 - r2) <= Precision::Confusion()) {
+        return make_cylinder(px, py, pz, dx, dy, dz, r1, height);
+    }
+    try {
+        BRepPrimAPI_MakeCone maker(axis, r1, r2, height);
+        return std::make_unique<TopoDS_Solid>(maker.Solid());
+    } catch (const Standard_Failure&) {
+        return nullptr;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
 }
 
 std::unique_ptr<TopoDS_Solid> make_torus(
@@ -464,13 +508,25 @@ std::unique_ptr<TopoDS_Solid> make_torus(
     gp_Pnt center(px, py, pz);
     gp_Dir direction(dx, dy, dz);
     gp_Ax2 axis(center, direction);
-    BRepPrimAPI_MakeTorus maker(axis, r1, r2);
-    return std::make_unique<TopoDS_Solid>(maker.Solid());
+    try {
+        BRepPrimAPI_MakeTorus maker(axis, r1, r2);
+        return std::make_unique<TopoDS_Solid>(maker.Solid());
+    } catch (const Standard_Failure&) {
+        return nullptr;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
 }
 
 std::unique_ptr<TopoDS_Solid> deep_copy(const TopoDS_Solid& shape) {
-    BRepBuilderAPI_Copy copier(shape, true, false);
-    return to_solid(copier.Shape());
+    try {
+        BRepBuilderAPI_Copy copier(shape, true, false);
+        return to_solid(copier.Shape());
+    } catch (const Standard_Failure&) {
+        return nullptr;
+    } catch (const std::exception&) {
+        return nullptr;
+    }
 }
 
 // ==================== STEP read post-processing ====================
@@ -725,6 +781,7 @@ std::unique_ptr<TopoDS_Solid> transform_translate(
     const TopoDS_Solid& shape,
     double tx, double ty, double tz)
 {
+    if (shape.IsNull()) return nullptr;
     gp_Trsf trsf;
     trsf.SetTranslation(gp_Vec(tx, ty, tz));
     return to_solid(shape.Moved(TopLoc_Location(trsf)));
@@ -766,10 +823,20 @@ std::unique_ptr<TopoDS_Solid> transform_mirror(
 // ==================== Shape Queries ====================
 
 bool shape_is_valid(const TopoDS_Solid& shape) {
-    return BRepCheck_Analyzer(shape, true).IsValid();
+    // A null solid reaches here when a guarded constructor failed; treat it
+    // as invalid instead of letting OCCT raise on the empty shape.
+    if (shape.IsNull()) return false;
+    try {
+        return BRepCheck_Analyzer(shape, true).IsValid();
+    } catch (const Standard_Failure&) {
+        return false;
+    } catch (const std::exception&) {
+        return false;
+    }
 }
 
 double shape_volume(const TopoDS_Solid& shape) {
+    if (shape.IsNull()) return 0.0;
     GProp_GProps props;
     BRepGProp::VolumeProperties(shape, props);
     return props.Mass();
@@ -778,6 +845,7 @@ double shape_volume(const TopoDS_Solid& shape) {
 void shape_center_of_mass(const TopoDS_Solid& shape,
     double& x, double& y, double& z)
 {
+    if (shape.IsNull()) { x = y = z = 0.0; return; }
     GProp_GProps props;
     BRepGProp::VolumeProperties(shape, props);
     gp_Pnt com = props.CentreOfMass();
@@ -794,6 +862,10 @@ void shape_inertia_tensor(const TopoDS_Solid& shape,
     // can aggregate by plain matrix sum (parallel-axis theorem is already
     // folded in). Shift here with I_world = I_com + m·(|d|² I - d⊗d),
     // where d = COM vector from world origin, m = volume (uniform density).
+    if (shape.IsNull()) {
+        m00 = m01 = m02 = m10 = m11 = m12 = m20 = m21 = m22 = 0.0;
+        return;
+    }
     GProp_GProps props;
     BRepGProp::VolumeProperties(shape, props);
     gp_Mat ic = props.MatrixOfInertia();
@@ -811,6 +883,7 @@ void shape_inertia_tensor(const TopoDS_Solid& shape,
 }
 
 bool shape_contains_point(const TopoDS_Solid& shape, double x, double y, double z) {
+    if (shape.IsNull()) return false;
     BRepClass3d_SolidClassifier classifier(shape, gp_Pnt(x, y, z), 1e-6);
     return classifier.State() == TopAbs_IN;
 }
@@ -819,6 +892,10 @@ void shape_bounding_box(const TopoDS_Solid& shape,
     double& xmin, double& ymin, double& zmin,
     double& xmax, double& ymax, double& zmax)
 {
+    if (shape.IsNull()) {
+        xmin = ymin = zmin = xmax = ymax = zmax = 0.0;
+        return;
+    }
     Bnd_Box box;
     BRepBndLib::Add(shape, box);
     box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
@@ -829,7 +906,11 @@ void shape_bounding_box(const TopoDS_Solid& shape,
 MeshData mesh_shape(const std::vector<TopoDS_Solid>& solids, double linear, double angular, bool relative) {
     MeshData result;
     result.success = false;
-    TopoDS_Compound shape = compound_of(solids);
+    // BRepMesh_IncrementalMesh raises Standard_Failure on pathological
+    // shapes; report failure through the MeshData flag instead of letting
+    // the exception cross the FFI boundary (which aborts the Rust host).
+    try {
+        TopoDS_Compound shape = compound_of(solids);
 
     // BRepMesh_IncrementalMesh(shape, linDeflection, isRelative, angDeflection, isInParallel)
     BRepMesh_IncrementalMesh mesher(shape, linear, relative, angular, false);
@@ -912,6 +993,11 @@ MeshData mesh_shape(const std::vector<TopoDS_Solid>& solids, double linear, doub
     BRepTools::Clean(shape);
     result.success = true;
     return result;
+    } catch (const Standard_Failure&) {
+        return result;
+    } catch (const std::exception&) {
+        return result;
+    }
 }
 
 // ==================== Topology enumeration ====================
