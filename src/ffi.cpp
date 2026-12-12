@@ -37,6 +37,7 @@
 #include <gp_Circ.hxx>
 #include <gp_Elips.hxx>
 #include <Geom_Ellipse.hxx>
+#include <GeomConvert.hxx>
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Pln.hxx>
@@ -1311,6 +1312,19 @@ NurbsCurveData edge_nurbs_curve_data(const TopoDS_Edge& edge) {
     Standard_Real first = 0.0, last = 0.0;
     Handle(Geom_Curve) base = BRep_Tool::Curve(edge, location, first, last);
     Handle(Geom_BSplineCurve) spline = Handle(Geom_BSplineCurve)::DownCast(base);
+    if (spline.IsNull()) {
+        // Convert analytic curves (line/circle/ellipse/hyperbola/parabola and
+        // Bezier) to an exact rational/non-rational B-spline representation.
+        // GeomConvert performs basis conversion, not geometric tessellation.
+        try {
+            if (base.IsNull()) return out;
+            spline = GeomConvert::CurveToBSplineCurve(base);
+        } catch (const Standard_Failure&) {
+            // Offset/unsupported curve families remain explicitly unavailable;
+            // callers must surface a diagnostic rather than approximate them.
+            return out;
+        }
+    }
     if (spline.IsNull()) return out;
     Handle(Geom_BSplineCurve) world = Handle(Geom_BSplineCurve)::DownCast(spline->Copy());
     if (!location.IsIdentity()) world->Transform(location.Transformation());
