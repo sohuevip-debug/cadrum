@@ -92,6 +92,7 @@
 
 // --- Boolean operations & shape cleanup ---
 #include <BOPAlgo_CellsBuilder.hxx>
+#include <BRepAlgoAPI_Section.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <BRepTools_History.hxx>
 
@@ -2504,6 +2505,36 @@ static void append_hlr_edges(TopoDS_Shape compound, std::vector<TopoDS_Edge>& ed
     for (TopExp_Explorer it(compound, TopAbs_EDGE); it.More(); it.Next())
         edges.push_back(TopoDS::Edge(it.Current()));
 }
+void solid_section(
+    const TopoDS_Solid& solid,
+    double ox,double oy,double oz,
+    double nx,double ny,double nz,
+    double tolerance,
+    std::vector<TopoDS_Edge>& edges)
+{
+    if (solid.IsNull()) throw std::runtime_error("section input solid is null");
+    if (!std::isfinite(tolerance) || tolerance <= 0.0)
+        throw std::runtime_error("section tolerance must be finite and positive");
+    if (!std::isfinite(ox) || !std::isfinite(oy) || !std::isfinite(oz)
+        || !std::isfinite(nx) || !std::isfinite(ny) || !std::isfinite(nz))
+        throw std::runtime_error("section plane must be finite");
+    gp_Pln plane(gp_Pnt(ox,oy,oz), gp_Dir(nx,ny,nz));
+    BRepAlgoAPI_Section section(solid, plane, Standard_False);
+    section.SetFuzzyValue(tolerance);
+    section.Approximation(Standard_False);
+    section.ComputePCurveOn1(Standard_False);
+    section.Build();
+    if (!section.IsDone())
+        throw std::runtime_error("OCCT BRepAlgoAPI_Section did not complete");
+    if (section.Shape().IsNull()) return;
+    for (TopExp_Explorer it(section.Shape(), TopAbs_EDGE); it.More(); it.Next()) {
+        TopoDS_Edge edge = TopoDS::Edge(it.Current());
+        if (!BRepLib::BuildCurve3d(edge, tolerance))
+            throw std::runtime_error("OCCT section edge has no reconstructable exact 3D curve");
+        edges.push_back(edge);
+    }
+}
+
 void solid_hlr(
     const TopoDS_Solid& solid,
     double ox,double oy,double oz,
