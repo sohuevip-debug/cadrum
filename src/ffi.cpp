@@ -1975,10 +1975,11 @@ std::unique_ptr<TopoDS_Solid> builder_thick_solid(
         if (!solid_maker.IsDone()) throw std::runtime_error("BRepBuilderAPI_MakeSolid did not complete");
         // Sealed case: original faces are retained as identity; offset walls
         // are Generated (src is an edge) and intentionally absent.
-        append_identity_subshape_history(solid, solid, TopAbs_FACE, out_history);
-        append_identity_subshape_history(solid, solid, TopAbs_EDGE, out_history);
-        append_identity_subshape_history(solid, solid, TopAbs_VERTEX, out_history);
-        return std::make_unique<TopoDS_Solid>(solid_maker.Solid());
+        const TopoDS_Solid result = solid_maker.Solid();
+        append_identity_subshape_history(solid, result, TopAbs_FACE, out_history);
+        append_identity_subshape_history(solid, result, TopAbs_EDGE, out_history);
+        append_identity_subshape_history(solid, result, TopAbs_VERTEX, out_history);
+        return std::make_unique<TopoDS_Solid>(result);
     }
 
     NCollection_List<TopoDS_Shape> faces_to_remove;
