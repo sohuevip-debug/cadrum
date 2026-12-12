@@ -674,14 +674,18 @@ mod history_tests {
     fn fillet_history_contains_edge_descendants_not_only_faces() {
         let source = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
         let source_edge_ids: Vec<u64> = source.iter_edge().map(|edge| edge.id()).collect();
+        let source_vertex_ids: Vec<u64> = source.iter_vertex().map(|vertex| vertex.id()).collect();
         assert!(source_edge_ids.len() >= 3);
+        assert!(source_vertex_ids.len() >= 4);
         let selected = source.iter_edge().next().expect("box has edges");
         let result = source.fillet_edges(1.0, [selected]).expect("valid box fillet");
         let history: Vec<[u64; 2]> = result.iter_history().collect();
 
-        // At least one unselected source edge survives and must be represented
-        // in the same history stream consumed by cadrum's downstream adapters.
+        // Unselected source edges and vertices survive and must be represented
+        // in the same typed TShape history stream consumed by RAi.
         assert!(history.iter().any(|[_, source_id]| source_edge_ids[1..].contains(source_id)),
             "builder history must include edge descendants as well as face descendants");
+        assert!(history.iter().any(|[_, source_id]| source_vertex_ids.contains(source_id)),
+            "builder history must include vertex descendants as well as face and edge descendants");
     }
 }
