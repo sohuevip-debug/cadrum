@@ -270,9 +270,7 @@ mod ffi_bridge {
 		fn clone_shell_handle(shell: &TopoDS_Shell) -> UniquePtr<TopoDS_Shell>;
 
 		// ==================== Exact OCCT HLR ====================
-		fn solid_hlr_visible_edges(solid: &TopoDS_Solid, ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64, ux: f64, uy: f64, uz: f64) -> UniquePtr<CxxVector<TopoDS_Edge>>;
-		fn solid_hlr_hidden_edges(solid: &TopoDS_Solid, ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64, ux: f64, uy: f64, uz: f64) -> UniquePtr<CxxVector<TopoDS_Edge>>;
-		fn solid_hlr_outline_edges(solid: &TopoDS_Solid, ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64, ux: f64, uy: f64, uz: f64) -> UniquePtr<CxxVector<TopoDS_Edge>>;
+		fn solid_hlr(solid: &TopoDS_Solid, ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64, rx: f64, ry: f64, rz: f64, visible: Pin<&mut CxxVector<TopoDS_Edge>>, hidden: Pin<&mut CxxVector<TopoDS_Edge>>, outline: Pin<&mut CxxVector<TopoDS_Edge>>) -> Result<()>;
 
 		fn make_offset(shape: &TopoDS_Solid, faces: &CxxVector<TopoDS_Face>, offset: f64, tolerance: f64, out_history: &mut Vec<u64>) -> Result<UniquePtr<TopoDS_Solid>>;
 		fn make_bspline_solid(coords: &[f64], nu: u32, nv: u32, u_periodic: bool, v_periodic: bool) -> Result<UniquePtr<TopoDS_Solid>>;
