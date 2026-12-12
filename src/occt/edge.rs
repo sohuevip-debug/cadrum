@@ -26,9 +26,11 @@ impl Edge {
         super::nurbs::EdgeTopologyData::from(ffi::edge_topology_data(&self.inner))
     }
 
-    /// Read the exact NURBS basis underlying this edge, if it is a B-spline.
-    /// Pole coordinates include the edge's TopLoc_Location; trim and orientation
-    /// remain explicit so callers can reconstruct the same topological edge.
+    /// Read an exact B-spline basis for this edge.
+    /// Native B-splines are preserved; supported analytic curves are converted
+    /// by OCCT GeomConvert without tessellation. Unsupported curve families
+    /// return None. Poles include TopLoc_Location; trim and orientation remain
+    /// explicit so callers can reconstruct the same parameterized curve.
     pub fn nurbs_data(&self) -> Option<super::nurbs::NurbsCurveData> {
         let raw = ffi::edge_nurbs_curve_data(&self.inner);
         raw.found.then(|| super::nurbs::NurbsCurveData::from(raw))
