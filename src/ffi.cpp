@@ -754,14 +754,18 @@ static void append_copy_composed_subshape_history(
     if (pre_shapes.Extent() != post_shapes.Extent()) {
         throw std::runtime_error("OCCT result copy changed subshape count; refusing positional history composition");
     }
+    std::unordered_multimap<uint64_t, uint64_t> ancestors_by_intermediate;
+    ancestors_by_intermediate.reserve(builder_history.size() / 2);
+    for (size_t pair = 0; pair + 1 < builder_history.size(); pair += 2) {
+        ancestors_by_intermediate.emplace(builder_history[pair], builder_history[pair + 1]);
+    }
     for (int i = 1; i <= pre_shapes.Extent(); ++i) {
         const uint64_t pre_id = reinterpret_cast<uint64_t>(pre_shapes(i).TShape().get());
         const uint64_t post_id = reinterpret_cast<uint64_t>(post_shapes(i).TShape().get());
-        for (size_t pair = 0; pair + 1 < builder_history.size(); pair += 2) {
-            if (builder_history[pair] == pre_id) {
-                out.push_back(post_id);
-                out.push_back(builder_history[pair + 1]);
-            }
+        const auto range = ancestors_by_intermediate.equal_range(pre_id);
+        for (auto ancestor = range.first; ancestor != range.second; ++ancestor) {
+            out.push_back(post_id);
+            out.push_back(ancestor->second);
         }
     }
 }
