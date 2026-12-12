@@ -50,3 +50,27 @@ fn exact_hlr_edges_expose_analytic_and_linear_curves_as_exact_bases() {
         assert!(basis.first < basis.last);
     }
 }
+
+#[test]
+fn exact_plane_section_returns_native_curves() {
+    let solid = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
+    let edges = solid.section_by_plane(
+        DVec3::new(0.0, 0.0, 5.0),
+        DVec3::new(0.0, 0.0, 1.0),
+        1.0e-7,
+    ).expect("OCCT section should succeed");
+    assert_eq!(edges.len(), 4, "a mid-plane section of a cube is a rectangle");
+    for edge in &edges {
+        let basis = edge.nurbs_data().expect("section boundary must retain exact curve basis");
+        assert!(basis.degree > 0);
+        assert!(basis.first.is_finite() && basis.last.is_finite());
+        assert!(basis.first < basis.last);
+    }
+}
+
+#[test]
+fn exact_plane_section_rejects_invalid_plane_inputs() {
+    let solid = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
+    assert!(solid.section_by_plane(DVec3::ZERO, DVec3::ZERO, 1.0e-6).is_err());
+    assert!(solid.section_by_plane(DVec3::ZERO, DVec3::Z, 0.0).is_err());
+}
