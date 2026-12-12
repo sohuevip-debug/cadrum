@@ -145,6 +145,27 @@ impl Solid {
 		super::io::read_step_assembly(reader)
 	}
 
+
+	/// Compute exact orthographic hidden-line removal with OCCT's HLRBRep_Algo.
+	/// The returned curves remain native TopoDS_Edge geometry in the projection plane.
+	pub fn hidden_line_removal(&self, origin: DVec3, direction: DVec3, up: DVec3) -> Result<super::hlr::HlrResult, Error> {
+		if !origin.is_finite() || !direction.is_finite() || !up.is_finite()
+			|| direction.length_squared() <= 1.0e-20 || up.length_squared() <= 1.0e-20 {
+			return Err(Error::Validation("HLR frame vectors must be finite and non-zero".into()));
+		}
+		let d = direction.normalize();
+		let u = up.normalize();
+		if d.dot(u).abs() > 1.0e-8 {
+			return Err(Error::Validation("HLR view direction and up vector must be perpendicular".into()));
+		}
+		let args = (origin.x, origin.y, origin.z, d.x, d.y, d.z, u.x, u.y, u.z);
+		let visible = ffi::solid_hlr_visible_edges(&self.inner, args.0,args.1,args.2,args.3,args.4,args.5,args.6,args.7,args.8);
+		let hidden = ffi::solid_hlr_hidden_edges(&self.inner, args.0,args.1,args.2,args.3,args.4,args.5,args.6,args.7,args.8);
+		let outline = ffi::solid_hlr_outline_edges(&self.inner, args.0,args.1,args.2,args.3,args.4,args.5,args.6,args.7,args.8);
+		let collect = |raw: &cxx::CxxVector<ffi::TopoDS_Edge>| raw.iter().map(|edge| Edge { inner: ffi::clone_edge_handle(edge) }).collect();
+		Ok(super::hlr::HlrResult { visible_edges: collect(&visible), hidden_edges: collect(&hidden), outline_edges: collect(&outline) })
+	}
+
 	// ==================== Internal accessors ====================
 
 	// Borrow the underlying `TopoDS_Solid` (crate-internal only).
