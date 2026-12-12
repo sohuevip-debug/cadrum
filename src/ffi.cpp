@@ -620,6 +620,61 @@ static TopoDS_Shape try_sew_orphan_faces(
 // append_builder_subshape_history path below so face, edge and vertex ancestry
 // (including many-to-one result ancestry) is preserved without map collisions.
 
+// Emit exact [result TShape, source TShape] lineage for every unique descendant.
+// A result shape may have multiple source ancestors, so use a vector rather than
+// a result→source map; downstream consumers can reject many-to-one ambiguity.
+template <typename Builder>
+static void append_builder_subshape_history(
+    Builder& builder,
+    const TopoDS_Shape& src,
+    const TopoDS_Shape& dest,
+    TopAbs_ShapeEnum kind,
+    rust::Vec<uint64_t>& out)
+{
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> source_shapes, dest_shapes;
+    TopExp::MapShapes(src, kind, source_shapes);
+    TopExp::MapShapes(dest, kind, dest_shapes);
+    for (int source_index = 1; source_index <= source_shapes.Extent(); ++source_index) {
+        const TopoDS_Shape& source_shape = source_shapes(source_index);
+        const uint64_t source_id = reinterpret_cast<uint64_t>(source_shape.TShape().get());
+        std::unordered_set<uint64_t> emitted;
+        if (dest_shapes.Contains(source_shape) && emitted.insert(source_id).second) {
+            out.push_back(source_id);
+            out.push_back(source_id);
+        }
+        auto append_images = [&](const NCollection_List<TopoDS_Shape>& images) {
+            for (NCollection_List<TopoDS_Shape>::Iterator it(images); it.More(); it.Next()) {
+                if (!dest_shapes.Contains(it.Value())) continue;
+                const uint64_t result_id = reinterpret_cast<uint64_t>(it.Value().TShape().get());
+                if (emitted.insert(result_id).second) {
+                    out.push_back(result_id);
+                    out.push_back(source_id);
+                }
+            }
+        };
+        append_images(builder.Modified(source_shape));
+        append_images(builder.Generated(source_shape));
+    }
+}
+
+static void append_identity_subshape_history(
+    const TopoDS_Shape& source,
+    const TopoDS_Shape& result,
+    TopAbs_ShapeEnum kind,
+    rust::Vec<uint64_t>& out)
+{
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> source_shapes, result_shapes;
+    TopExp::MapShapes(source, kind, source_shapes);
+    TopExp::MapShapes(result, kind, result_shapes);
+    for (int source_index = 1; source_index <= source_shapes.Extent(); ++source_index) {
+        const TopoDS_Shape& shape = source_shapes(source_index);
+        if (!result_shapes.Contains(shape)) continue;
+        const uint64_t id = reinterpret_cast<uint64_t>(shape.TShape().get());
+        out.push_back(id);
+        out.push_back(id);
+    }
+}
+
 // {dest face → src face} for the faces of `dest` that `relation` (Modified or
 // Generated) derives from `src`, plus src faces kept unchanged in `dest`.
 template <typename Builder>
