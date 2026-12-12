@@ -1,6 +1,5 @@
 #include "cadrum/src/ffi.rs.h"
 
-#include <algorithm>
 // ==================== OCCT headers (impl only — not exposed via wrapper.h) ====================
 //
 // Grouped by responsibility. Anything used in wrapper.h is included there;
@@ -152,7 +151,6 @@
 #include <limits>
 #include <algorithm>
 #include <unordered_map>
-#include <unordered_set>
 #include <unordered_set>
 #include <array>
 
