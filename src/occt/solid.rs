@@ -695,6 +695,23 @@ mod history_tests {
     }
 
     #[test]
+    fn boolean_history_preserves_edge_and_vertex_ancestry_through_copy() {
+        let left = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
+        let right = Solid::cube(DVec3::new(5.0, 0.0, 0.0), DVec3::splat(10.0));
+        let source_edge_ids: std::collections::HashSet<u64> = left.iter_edge().chain(right.iter_edge()).map(|edge| edge.id()).collect();
+        let source_vertex_ids: std::collections::HashSet<u64> = left.iter_vertex().chain(right.iter_vertex()).map(|vertex| vertex.id()).collect();
+        let result = (&left + &right).build().expect("overlapping cubes should fuse");
+        let history: Vec<[u64; 2]> = result.iter_history().collect();
+        let result_edge_ids: std::collections::HashSet<u64> = result.iter_edge().map(|edge| edge.id()).collect();
+        let result_vertex_ids: std::collections::HashSet<u64> = result.iter_vertex().map(|vertex| vertex.id()).collect();
+
+        assert!(history.iter().any(|[post_id, source_id]| result_edge_ids.contains(post_id) && source_edge_ids.contains(source_id)),
+            "Boolean history must retain source-edge ancestry after the deep-copy stage");
+        assert!(history.iter().any(|[post_id, source_id]| result_vertex_ids.contains(post_id) && source_vertex_ids.contains(source_id)),
+            "Boolean history must retain source-vertex ancestry after the deep-copy stage");
+    }
+
+    #[test]
     fn fillet_history_contains_edge_descendants_not_only_faces() {
         let source = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
         let source_edge_ids: Vec<u64> = source.iter_edge().map(|edge| edge.id()).collect();
