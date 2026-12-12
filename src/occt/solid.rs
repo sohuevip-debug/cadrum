@@ -161,12 +161,16 @@ impl Solid {
 		vec
 	}
 
-	// Wrap the solids of one FFI result: each gets a clone of the whole `colormap` and the `history` pairs whose post face it owns.
+	// Wrap each FFI solid with only history pairs whose result TShape belongs to it.
+	// Keep all supported subshape kinds: Face, Edge and Vertex. Filtering by faces
+	// alone silently discards the edge/vertex lineage needed by persistent selections.
 	pub(super) fn from_ffi(solids: &cxx::CxxVector<ffi::TopoDS_Solid>, colormap: &std::collections::HashMap<u64, crate::common::color::Color>, history: &[u64]) -> Vec<Solid> {
 		solids
 			.iter()
 			.map(|s| {
-				let local: std::collections::HashSet<u64> = ffi::solid_faces(s).iter().map(ffi::face_tshape_id).collect();
+				let mut local: std::collections::HashSet<u64> = ffi::solid_faces(s).iter().map(ffi::face_tshape_id).collect();
+				local.extend(ffi::solid_edges(s).iter().map(ffi::edge_tshape_id));
+				local.extend(ffi::solid_vertices(s).iter().map(ffi::vertex_tshape_id));
 				let history = history.chunks_exact(2).filter(|p| local.contains(&p[0])).flatten().copied().collect();
 				Solid::new(ffi::clone_solid_handle(s), colormap.clone(), history)
 			})
@@ -274,7 +278,8 @@ impl SolidStruct for Solid {
 	}
 
 	/// OCCT [result TShape ID, source TShape ID] pairs for face, edge and vertex descendants.
-	fn iter_history(&self) -> impl Iterator<Item = [u64; 2]> + '_ {
+	/// The stream is read-only; callers must reject missing or ambiguous descendants.
+	pub fn iter_history(&self) -> impl Iterator<Item = [u64; 2]> + '_ {
 		self.history.chunks_exact(2).map(|c| [c[0], c[1]])
 	}
 
