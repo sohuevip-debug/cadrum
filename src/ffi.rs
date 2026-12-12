@@ -167,10 +167,10 @@ mod ffi_bridge {
 		// Evaluate any boolean expression on N solids via BOPAlgo_CellsBuilder. `clauses` は DIMACS-flat DNF (`+i` = solids[i-1] を take、`-i` = avoid、`0` = clause 終端)。
 		fn builder_cells(solids: &CxxVector<TopoDS_Solid>, clauses: &[i64], out_history: &mut Vec<u64>) -> Result<UniquePtr<CxxVector<TopoDS_Solid>>>;
 
-		// Unify shared faces. `out_history` receives flat [new_id, old_id, ...] pairs for Solid::history and the colormap remap.
+		// Unify shared topology. `out_history` receives flat [result_id, source_id, ...] pairs for faces, edges and vertices.
 		fn builder_clean(shape: &TopoDS_Solid, out_history: &mut Vec<u64>) -> Result<UniquePtr<TopoDS_Solid>>;
 
-		// shell/fillet/chamfer fill `out_history` with flat [post_id, src_id] pairs, as builder_cells does.
+		// Boolean, Shell, Fillet and Chamfer fill `out_history` with flat [post_id, src_id] pairs for all supported subshape kinds.
 		fn builder_thick_solid(solid: &TopoDS_Solid, open_faces: &CxxVector<TopoDS_Face>, thickness: f64, out_history: &mut Vec<u64>) -> Result<UniquePtr<TopoDS_Solid>>;
 		fn builder_fillet(solid: &TopoDS_Solid, edges: &CxxVector<TopoDS_Edge>, radius: f64, out_history: &mut Vec<u64>) -> Result<UniquePtr<TopoDS_Solid>>;
 		fn builder_chamfer(solid: &TopoDS_Solid, edges: &CxxVector<TopoDS_Edge>, distance: f64, out_history: &mut Vec<u64>) -> Result<UniquePtr<TopoDS_Solid>>;
