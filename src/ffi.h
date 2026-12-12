@@ -256,6 +256,7 @@ MeshData mesh_shape(const std::vector<TopoDS_Solid>& solids, double linear, doub
 // Callers typically cache the result in a Rust-side OnceLock<Vec<Edge>>.
 std::unique_ptr<std::vector<TopoDS_Edge>> solid_edges(const TopoDS_Solid& shape);
 std::unique_ptr<std::vector<TopoDS_Face>> solid_faces(const TopoDS_Solid& shape);
+std::unique_ptr<std::vector<TopoDS_Vertex>> solid_vertices(const TopoDS_Solid& shape);
 
 // One-shot enumeration of the boundary edges of a single face. Edges shared
 // between this face's wires are deduplicated so each edge appears once.
