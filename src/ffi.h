@@ -472,6 +472,10 @@ std::unique_ptr<TopoDS_Solid> make_bspline_solid(
     uint32_t nu, uint32_t nv,
     bool u_periodic, bool v_periodic);
 
+// ==================== Exact OCCT section ====================
+// Intersect the solid with an infinite plane; returns exact section edges.
+void solid_section(const TopoDS_Solid&, double ox,double oy,double oz,double nx,double ny,double nz,double tolerance, std::vector<TopoDS_Edge>& edges);
+
 // ==================== Exact OCCT HLR ====================
 // Orthographic exact HLR. direction is the view normal; right defines the projected X axis.
 void solid_hlr(const TopoDS_Solid&, double ox,double oy,double oz,double dx,double dy,double dz,double rx,double ry,double rz,double tolerance, std::vector<TopoDS_Edge>& visible, std::vector<TopoDS_Edge>& hidden, std::vector<TopoDS_Edge>& outline);
