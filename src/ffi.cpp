@@ -2465,9 +2465,11 @@ std::unique_ptr<TopoDS_Solid> make_bspline_solid(
 
 // ==================== Exact OCCT HLR ====================
 // One algorithm pass computes all edge classes for a drawing view.
-static void append_hlr_edges(const TopoDS_Shape& compound, std::vector<TopoDS_Edge>& edges)
+static void append_hlr_edges(TopoDS_Shape compound, std::vector<TopoDS_Edge>& edges, double tolerance)
 {
     if (compound.IsNull()) return;
+    if (!BRepLib::BuildCurves3d(compound, tolerance))
+        throw std::runtime_error("OCCT HLR result could not reconstruct exact 3D edge curves");
     for (TopExp_Explorer it(compound, TopAbs_EDGE); it.More(); it.Next())
         edges.push_back(TopoDS::Edge(it.Current()));
 }
@@ -2488,22 +2490,22 @@ void solid_hlr(
     if (std::abs(direction.Dot(right)) > 1.0e-8)
         throw std::runtime_error("HLR right vector must be perpendicular to view direction");
     gp_Ax2 projection(gp_Pnt(ox,oy,oz), direction, right);
+    HLRAlgo_Projector projector(projection);
     HLRBRep_Algo algorithm;
     algorithm.Add(solid);
-    HLRAlgo_Projector projector(projection);
     algorithm.Projector(projector);
     algorithm.Update();
     algorithm.DataStructure()->Tolerance(static_cast<float>(tolerance));
     algorithm.Hide();
     HLRBRep_HLRToShape result(algorithm);
-    append_hlr_edges(result.VCompound(), visible);
-    append_hlr_edges(result.Rg1LineVCompound(), visible);
-    append_hlr_edges(result.RgNLineVCompound(), visible);
-    append_hlr_edges(result.HCompound(), hidden);
-    append_hlr_edges(result.Rg1LineHCompound(), hidden);
-    append_hlr_edges(result.RgNLineHCompound(), hidden);
-    append_hlr_edges(result.OutLineHCompound(), hidden);
-    append_hlr_edges(result.OutLineVCompound(), outline);
+    append_hlr_edges(result.VCompound(), visible, tolerance);
+    append_hlr_edges(result.Rg1LineVCompound(), visible, tolerance);
+    append_hlr_edges(result.RgNLineVCompound(), visible, tolerance);
+    append_hlr_edges(result.HCompound(), hidden, tolerance);
+    append_hlr_edges(result.Rg1LineHCompound(), hidden, tolerance);
+    append_hlr_edges(result.RgNLineHCompound(), hidden, tolerance);
+    append_hlr_edges(result.OutLineHCompound(), hidden, tolerance);
+    append_hlr_edges(result.OutLineVCompound(), outline, tolerance);
 }
 
 // ==================== Streambuf bridges (ffi.cpp-internal) ====================
