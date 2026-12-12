@@ -615,13 +615,10 @@ static TopoDS_Shape try_sew_orphan_faces(
 
 // ==================== Builders (solid → solid with history) ====================
 //
-// out_history is built from composable relay maps shared by boolean (copy-based)
-// and shell/fillet/chamfer (no copy):
-//   relay_from_builder  {result/pre → src}  (all builders)
-//   relay_from_pair     {post → pre}        (copy-based only)
-//   relay_into_history  compose → flat [post, src] pairs
-// relay_into_history emits only the outermost map's keys (the real result
-// faces), so no bogus pre/src-only ids leak in.
+// Boolean/copy-based builders compose relay maps through relay_from_builder,
+// relay_from_pair and relay_into_history. Shell/Fillet/Chamfer use the direct
+// append_builder_subshape_history path below so face, edge and vertex ancestry
+// (including many-to-one result ancestry) is preserved without map collisions.
 
 // {dest face → src face} for the faces of `dest` that `relation` (Modified or
 // Generated) derives from `src`, plus src faces kept unchanged in `dest`.
