@@ -766,68 +766,6 @@ static void append_copy_composed_subshape_history(
     }
 }
 
-// {dest face → src face} for the faces of `dest` that `relation` (Modified or
-// Generated) derives from `src`, plus src faces kept unchanged in `dest`.
-template <typename Builder>
-static void relay_from_builder(
-    Builder& builder,
-    const TopoDS_Shape& src,
-    const TopoDS_Shape& dest,
-    std::unordered_map<uint64_t, uint64_t>& relay,
-    BRepTools_History::TRelationType relation)
-{
-    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> dest_faces;
-    TopExp::MapShapes(dest, TopAbs_FACE, dest_faces);
-    for (TopExp_Explorer ex(src, TopAbs_FACE); ex.More(); ex.Next()) {
-        const TopoDS_Shape& sf = ex.Current();
-        uint64_t src_id = reinterpret_cast<uint64_t>(sf.TShape().get());
-        if (dest_faces.Contains(sf)) relay[src_id] = src_id;
-        const NCollection_List<TopoDS_Shape>& images = relation == BRepTools_History::TRelationType_Generated ? builder.Generated(sf) : builder.Modified(sf);
-        for (NCollection_List<TopoDS_Shape>::Iterator it(images); it.More(); it.Next()) {
-            if (dest_faces.Contains(it.Value())) relay[reinterpret_cast<uint64_t>(it.Value().TShape().get())] = src_id;
-        }
-    }
-}
-
-// {post → pre} by index (BRepBuilderAPI_Copy preserves traversal order).
-static void relay_from_pair(
-    const TopoDS_Shape& pre_shape,
-    const TopoDS_Shape& post_shape,
-    std::unordered_map<uint64_t, uint64_t>& relay)
-{
-    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> pre_map, post_map;
-    TopExp::MapShapes(pre_shape, TopAbs_FACE, pre_map);
-    TopExp::MapShapes(post_shape, TopAbs_FACE, post_map);
-    // pre_map and post_map have the same size because the copy preserves topology.
-    for (int i = 1; i <= pre_map.Extent(); ++i) {
-        uint64_t pre_id = reinterpret_cast<uint64_t>(pre_map(i).TShape().get());
-        uint64_t post_id = reinterpret_cast<uint64_t>(post_map(i).TShape().get());
-        relay[post_id] = pre_id;
-    }
-}
-
-// Emit [post, src] pairs. relay2==null: flatten relay1 (its keys are final).
-// relay2!=null: iterate relay2 keys (post) and resolve post→pre→src via relay1.
-static void relay_into_history(
-    const std::unordered_map<uint64_t, uint64_t>* relay1,
-    const std::unordered_map<uint64_t, uint64_t>* relay2,
-    rust::Vec<uint64_t>& out)
-{
-    if (relay2 == nullptr) {
-        for (const auto& kv : *relay1) {
-            out.push_back(kv.first);
-            out.push_back(kv.second);
-        }
-    } else {
-        for (const auto& kv : *relay2) {
-            auto it = relay1->find(kv.second);
-            if (it == relay1->end()) continue;
-            out.push_back(kv.first);
-            out.push_back(it->second);
-        }
-    }
-}
-
 // Evaluate any boolean expression in DNF on N solids via BOPAlgo_CellsBuilder.
 // 1 回の Perform() で全交差を計算し、clause ごとに AddToResult を呼ぶ。
 std::unique_ptr<std::vector<TopoDS_Solid>> builder_cells(
@@ -889,9 +827,9 @@ std::unique_ptr<std::vector<TopoDS_Solid>> builder_cells(
 }
 
 // Unify shared faces / collinear edges. `out_history` is populated with
-// flat [new_id, old_id, ...] pairs covering every old face that survived
-// (either unchanged, or merged into a result face); identical layout to
-// `builder_boolean`'s history.
+// flat [new_id, old_id, ...] pairs covering every surviving face, edge and
+// vertex (unchanged or merged/generated descendants); same layout as the
+// builder Boolean and modifier history streams.
 std::unique_ptr<TopoDS_Solid> builder_clean(
     const TopoDS_Solid& shape,
     rust::Vec<uint64_t>& out_history)
