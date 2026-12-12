@@ -1,6 +1,7 @@
 use super::edge::{wires_from_edges, Edge};
 use super::face::Face;
 use super::ffi;
+use super::vertex::Vertex;
 use super::ffi::{RustReader, RustWriter};
 use crate::common::color::Color;
 use crate::common::error::Error;
@@ -126,6 +127,7 @@ pub struct Solid {
 	pub(crate) inner: cxx::UniquePtr<ffi::TopoDS_Solid>,
 	edges: OnceLock<Vec<Edge>>,
 	faces: OnceLock<Vec<Face>>,
+	vertices: OnceLock<Vec<Vertex>>,
 	// Keyed by a face's TShape id, or by `Solid::id()` for the solid as a whole; a face colour wins. Other solids' keys may be present (`from_ffi`).
 	colormap: std::collections::HashMap<u64, crate::common::color::Color>,
 	// Face-derivation history as flat `[post_id, src_id, ...]` TShape* pairs, kept across translate/rotate/color and empty for primitives, builders, I/O reads and after scale/mirror/Clone.
@@ -135,7 +137,7 @@ pub struct Solid {
 impl Solid {
 	// Create a `Solid` from a `TopoDS_Solid`.
 	pub(crate) fn new(inner: cxx::UniquePtr<ffi::TopoDS_Solid>, colormap: std::collections::HashMap<u64, crate::common::color::Color>, history: Vec<u64>) -> Self {
-		Solid { inner, edges: OnceLock::new(), faces: OnceLock::new(), colormap, history }
+		Solid { inner, edges: OnceLock::new(), faces: OnceLock::new(), vertices: OnceLock::new(), colormap, history }
 	}
 
 	/// Read STEP through OCCT XDE, preserving assembly/component names and placements.
@@ -183,6 +185,13 @@ impl Solid {
 	/// retaining a pre-edit shape while its successor is built and history-mapped.
 	pub fn shallow_clone(&self) -> Self {
 		Solid::new(ffi::clone_solid_handle(&self.inner), self.colormap.clone(), self.history.clone())
+	}
+
+	/// Iterate unique exact vertices, preserving OCCT TShape identity.
+	pub fn iter_vertex(&self) -> impl Iterator<Item = &Vertex> + '_ {
+		self.vertices.get_or_init(|| ffi::solid_vertices(&self.inner).iter()
+			.map(|vertex| Vertex { inner: ffi::clone_vertex_handle(vertex) })
+			.collect()).iter()
 	}
 
 	/// Read-only access to the per-face colormap.
@@ -264,6 +273,7 @@ impl SolidStruct for Solid {
 		self.faces.get_or_init(|| ffi::solid_faces(&self.inner).iter().map(|f_ref| Face::new(ffi::clone_face_handle(f_ref))).collect()).iter()
 	}
 
+	/// OCCT [result TShape ID, source TShape ID] pairs for face, edge and vertex descendants.
 	fn iter_history(&self) -> impl Iterator<Item = [u64; 2]> + '_ {
 		self.history.chunks_exact(2).map(|c| [c[0], c[1]])
 	}
