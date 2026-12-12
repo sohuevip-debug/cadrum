@@ -677,6 +677,56 @@ static void append_identity_subshape_history(
     }
 }
 
+// BRepBuilderAPI_Copy preserves subshape traversal order. Emit exact post→pre
+// TShape pairs for a copy, independently for each topology kind.
+static void append_copy_subshape_history(
+    const TopoDS_Shape& source,
+    const TopoDS_Shape& result,
+    TopAbs_ShapeEnum kind,
+    rust::Vec<uint64_t>& out)
+{
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> source_shapes, result_shapes;
+    TopExp::MapShapes(source, kind, source_shapes);
+    TopExp::MapShapes(result, kind, result_shapes);
+    if (source_shapes.Extent() != result_shapes.Extent()) {
+        throw std::runtime_error("OCCT copy changed subshape count; refusing positional history mapping");
+    }
+    for (int i = 1; i <= source_shapes.Extent(); ++i) {
+        const uint64_t source_id = reinterpret_cast<uint64_t>(source_shapes(i).TShape().get());
+        const uint64_t result_id = reinterpret_cast<uint64_t>(result_shapes(i).TShape().get());
+        out.push_back(result_id);
+        out.push_back(source_id);
+    }
+}
+
+// Compose builder ancestry with the subsequent deep-copy operation. Keep every
+// source ancestor for a result TShape; the RAi resolver rejects many-to-one
+// ancestry rather than silently selecting the first source.
+static void append_copy_composed_subshape_history(
+    const TopoDS_Shape& pre_copy,
+    const TopoDS_Shape& post_copy,
+    TopAbs_ShapeEnum kind,
+    const rust::Vec<uint64_t>& builder_history,
+    rust::Vec<uint64_t>& out)
+{
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> pre_shapes, post_shapes;
+    TopExp::MapShapes(pre_copy, kind, pre_shapes);
+    TopExp::MapShapes(post_copy, kind, post_shapes);
+    if (pre_shapes.Extent() != post_shapes.Extent()) {
+        throw std::runtime_error("OCCT result copy changed subshape count; refusing positional history composition");
+    }
+    for (int i = 1; i <= pre_shapes.Extent(); ++i) {
+        const uint64_t pre_id = reinterpret_cast<uint64_t>(pre_shapes(i).TShape().get());
+        const uint64_t post_id = reinterpret_cast<uint64_t>(post_shapes(i).TShape().get());
+        for (size_t pair = 0; pair + 1 < builder_history.size(); pair += 2) {
+            if (builder_history[pair] == pre_id) {
+                out.push_back(post_id);
+                out.push_back(builder_history[pair + 1]);
+            }
+        }
+    }
+}
+
 // {dest face → src face} for the faces of `dest` that `relation` (Modified or
 // Generated) derives from `src`, plus src faces kept unchanged in `dest`.
 template <typename Builder>
@@ -752,10 +802,10 @@ std::unique_ptr<std::vector<TopoDS_Solid>> builder_cells(
     // deep copy のみで返す (DNF clause が `[+1, 0]` の単純ケース)。
     if (solids.size() == 1 && clauses.size() == 2 && clauses[0] == 1 && clauses[1] == 0) {
         BRepBuilderAPI_Copy copier(solids[0], true, false);
-        // No builder: relay_from_pair gives {post → pre==src}; flatten it.
-        std::unordered_map<uint64_t, uint64_t> relay;
-        relay_from_pair(solids[0], copier.Shape(), relay);
-        relay_into_history(&relay, nullptr, out_history);
+        // No builder: preserve all subshape identities across the deep copy.
+        append_copy_subshape_history(solids[0], copier.Shape(), TopAbs_FACE, out_history);
+        append_copy_subshape_history(solids[0], copier.Shape(), TopAbs_EDGE, out_history);
+        append_copy_subshape_history(solids[0], copier.Shape(), TopAbs_VERTEX, out_history);
         return solids_of(copier.Shape());
     }
 
@@ -785,13 +835,17 @@ std::unique_ptr<std::vector<TopoDS_Solid>> builder_cells(
     }
     cb.RemoveInternalBoundaries();
 
-    std::unordered_map<uint64_t, uint64_t> relay1, relay2;
-    // One call over all operands maps cb.Shape()'s faces once, not once per operand.
-    relay_from_builder(cb, compound_of(solids), cb.Shape(), relay1, BRepTools_History::TRelationType_Modified);
+    const TopoDS_Compound source_compound = compound_of(solids);
+    rust::Vec<uint64_t> builder_history;
+    // Capture ancestry for every subshape kind before the deep copy.
+    append_builder_subshape_history(cb, source_compound, cb.Shape(), TopAbs_FACE, builder_history);
+    append_builder_subshape_history(cb, source_compound, cb.Shape(), TopAbs_EDGE, builder_history);
+    append_builder_subshape_history(cb, source_compound, cb.Shape(), TopAbs_VERTEX, builder_history);
 
     BRepBuilderAPI_Copy copier(cb.Shape(), true, false);
-    relay_from_pair(cb.Shape(), copier.Shape(), relay2);
-    relay_into_history(&relay1, &relay2, out_history);
+    append_copy_composed_subshape_history(cb.Shape(), copier.Shape(), TopAbs_FACE, builder_history, out_history);
+    append_copy_composed_subshape_history(cb.Shape(), copier.Shape(), TopAbs_EDGE, builder_history, out_history);
+    append_copy_composed_subshape_history(cb.Shape(), copier.Shape(), TopAbs_VERTEX, builder_history, out_history);
     return solids_of(copier.Shape());
 }
 
