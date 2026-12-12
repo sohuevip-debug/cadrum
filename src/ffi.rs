@@ -199,6 +199,7 @@ mod ffi_bridge {
 
 		fn solid_edges(shape: &TopoDS_Solid) -> UniquePtr<CxxVector<TopoDS_Edge>>;
 		fn solid_faces(shape: &TopoDS_Solid) -> UniquePtr<CxxVector<TopoDS_Face>>;
+		fn solid_vertices(shape: &TopoDS_Solid) -> UniquePtr<CxxVector<TopoDS_Vertex>>;
 		fn face_edges(face: &TopoDS_Face) -> UniquePtr<CxxVector<TopoDS_Edge>>;
 
 		fn clone_solid_handle(solid: &TopoDS_Solid) -> UniquePtr<TopoDS_Solid>;
