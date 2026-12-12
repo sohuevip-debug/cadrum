@@ -178,6 +178,13 @@ impl Solid {
 		ffi::shape_is_valid(&self.inner)
 	}
 
+	/// Create a shallow handle clone that preserves OCCT TShape identity and
+	/// builder-history tokens. Unlike Rust's deep Clone, this is suitable for
+	/// retaining a pre-edit shape while its successor is built and history-mapped.
+	pub fn shallow_clone(&self) -> Self {
+		Solid::new(ffi::clone_solid_handle(&self.inner), self.colormap.clone(), self.history.clone())
+	}
+
 	/// Read-only access to the per-face colormap.
 	pub fn colormap(&self) -> &std::collections::HashMap<u64, crate::common::color::Color> {
 		&self.colormap
