@@ -2491,12 +2491,12 @@ void solid_hlr(
         throw std::runtime_error("HLR right vector must be perpendicular to view direction");
     gp_Ax2 projection(gp_Pnt(ox,oy,oz), direction, right);
     HLRAlgo_Projector projector(projection);
-    HLRBRep_Algo algorithm;
-    algorithm.Add(solid);
-    algorithm.Projector(projector);
-    algorithm.Update();
-    algorithm.DataStructure()->Tolerance(static_cast<float>(tolerance));
-    algorithm.Hide();
+    occ::handle<HLRBRep_Algo> algorithm = new HLRBRep_Algo();
+    algorithm->Add(solid);
+    algorithm->Projector(projector);
+    algorithm->Update();
+    algorithm->DataStructure()->Tolerance(static_cast<float>(tolerance));
+    algorithm->Hide();
     HLRBRep_HLRToShape result(algorithm);
     append_hlr_edges(result.VCompound(), visible, tolerance);
     append_hlr_edges(result.Rg1LineVCompound(), visible, tolerance);
