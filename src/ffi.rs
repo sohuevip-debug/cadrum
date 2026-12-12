@@ -269,6 +269,9 @@ mod ffi_bridge {
 		fn shell_faces(shell: &TopoDS_Shell) -> UniquePtr<CxxVector<TopoDS_Face>>;
 		fn clone_shell_handle(shell: &TopoDS_Shell) -> UniquePtr<TopoDS_Shell>;
 
+		// ==================== Exact OCCT section ====================
+		fn solid_section(solid: &TopoDS_Solid, ox: f64, oy: f64, oz: f64, nx: f64, ny: f64, nz: f64, tolerance: f64, edges: Pin<&mut CxxVector<TopoDS_Edge>>) -> Result<()>;
+
 		// ==================== Exact OCCT HLR ====================
 		fn solid_hlr(solid: &TopoDS_Solid, ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64, rx: f64, ry: f64, rz: f64, tolerance: f64, visible: Pin<&mut CxxVector<TopoDS_Edge>>, hidden: Pin<&mut CxxVector<TopoDS_Edge>>, outline: Pin<&mut CxxVector<TopoDS_Edge>>) -> Result<()>;
 
