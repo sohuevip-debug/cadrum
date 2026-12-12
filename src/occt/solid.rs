@@ -146,6 +146,22 @@ impl Solid {
 	}
 
 
+	/// Intersect this solid with an infinite plane using OCCT's exact section algorithm.
+	/// Returned edges retain their native analytic/B-spline geometry; no tessellation
+	/// or polygonal approximation is performed.
+	pub fn section_by_plane(&self, origin: DVec3, normal: DVec3, tolerance: f64) -> Result<Vec<super::edge::Edge>, Error> {
+		if !origin.is_finite() || !normal.is_finite() || normal.length_squared() <= 1.0e-20
+			|| !tolerance.is_finite() || tolerance <= 0.0 {
+			return Err(Error::Validation("section plane and tolerance must be finite; normal and tolerance must be non-zero".into()));
+		}
+		let n = normal.normalize();
+		let mut edges = ffi::edge_vec_new();
+		ffi::solid_section(&self.inner, origin.x, origin.y, origin.z, n.x, n.y, n.z,
+			tolerance, edges.pin_mut())
+			.map_err(|e| Error::Validation(format!("OCCT section failed: {}", e.what())))?;
+		Ok(edges.iter().map(|edge| super::edge::Edge { inner: ffi::clone_edge_handle(edge) }).collect())
+	}
+
 	/// Compute exact orthographic hidden-line removal with OCCT's HLRBRep_Algo.
 	/// The returned curves remain native TopoDS_Edge geometry in the projection plane.
 	pub fn hidden_line_removal(&self, origin: DVec3, direction: DVec3, right: DVec3, tolerance: f64) -> Result<super::hlr::HlrResult, Error> {
