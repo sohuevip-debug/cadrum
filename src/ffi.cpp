@@ -1105,6 +1105,17 @@ std::unique_ptr<std::vector<TopoDS_Face>> solid_faces(const TopoDS_Solid& shape)
     return out;
 }
 
+std::unique_ptr<std::vector<TopoDS_Vertex>> solid_vertices(const TopoDS_Solid& shape) {
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertex_map;
+    TopExp::MapShapes(shape, TopAbs_VERTEX, vertex_map);
+    auto out = std::make_unique<std::vector<TopoDS_Vertex>>();
+    out->reserve(vertex_map.Extent());
+    for (int i = 1; i <= vertex_map.Extent(); ++i) {
+        out->push_back(TopoDS::Vertex(vertex_map(i)));
+    }
+    return out;
+}
+
 std::unique_ptr<std::vector<TopoDS_Edge>> face_edges(const TopoDS_Face& face) {
     // A face's outer wire and (optional) inner wires can share edges; collapse
     // them into unique edges with the same IndexedMap trick used in solid_edges.
