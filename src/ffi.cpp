@@ -1345,14 +1345,27 @@ NurbsCurveData edge_nurbs_curve_data(const TopoDS_Edge& edge) {
     }
     if (spline.IsNull()) return out;
     Handle(Geom_BSplineCurve) world = Handle(Geom_BSplineCurve)::DownCast(spline->Copy());
+    if (was_bspline) {
+        // An edge may reference only a trimmed interval of its underlying
+        // B-spline. Segment() performs exact knot insertion/trimming, ensuring
+        // downstream SPLINE entities reproduce the edge rather than its
+        // untrimmed support curve.
+        try {
+            if (first > world->FirstParameter() + Precision::PConfusion()
+                || last < world->LastParameter() - Precision::PConfusion())
+                world->Segment(first, last, Precision::PConfusion());
+        } catch (const Standard_Failure&) {
+            return out;
+        }
+    }
     if (!location.IsIdentity()) world->Transform(location.Transformation());
     out.found = true;
     out.rational = world->IsRational();
     out.periodic = world->IsPeriodic();
     out.reversed = edge.Orientation() == TopAbs_REVERSED;
     out.degree = static_cast<uint32_t>(world->Degree());
-    out.first = was_bspline ? first : world->FirstParameter();
-    out.last = was_bspline ? last : world->LastParameter();
+    out.first = world->FirstParameter();
+    out.last = world->LastParameter();
     out.poles.reserve(static_cast<size_t>(world->NbPoles()) * 3);
     for (int i = 1; i <= world->NbPoles(); ++i) {
         const gp_Pnt& p = world->Pole(i);
