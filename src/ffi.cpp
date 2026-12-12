@@ -37,6 +37,8 @@
 #include <gp_Circ.hxx>
 #include <gp_Elips.hxx>
 #include <Geom_Ellipse.hxx>
+#include <Geom_TrimmedCurve.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <GeomConvert.hxx>
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
@@ -1312,16 +1314,31 @@ NurbsCurveData edge_nurbs_curve_data(const TopoDS_Edge& edge) {
     Standard_Real first = 0.0, last = 0.0;
     Handle(Geom_Curve) base = BRep_Tool::Curve(edge, location, first, last);
     Handle(Geom_BSplineCurve) spline = Handle(Geom_BSplineCurve)::DownCast(base);
-    if (spline.IsNull()) {
-        // Convert analytic curves (line/circle/ellipse/hyperbola/parabola and
-        // Bezier) to an exact rational/non-rational B-spline representation.
-        // GeomConvert performs basis conversion, not geometric tessellation.
+    const bool was_bspline = !spline.IsNull();
+    if (!was_bspline) {
+        // Restrict conversion to curve families with exact OCCT basis
+        // conversions. In particular, do not route Offset/Other through
+        // ShapeConstruct_Curve, whose fallback may approximate.
+        if (base.IsNull()) return out;
+        BRepAdaptor_Curve adaptor(edge);
+        switch (adaptor.GetType()) {
+            case GeomAbs_Line:
+            case GeomAbs_Circle:
+            case GeomAbs_Ellipse:
+            case GeomAbs_Hyperbola:
+            case GeomAbs_Parabola:
+            case GeomAbs_BezierCurve:
+                break;
+            default:
+                return out;
+        }
         try {
-            if (base.IsNull()) return out;
-            spline = GeomConvert::CurveToBSplineCurve(base);
+            // BRep_Tool returns the unbounded basis for lines and conics;
+            // GeomConvert requires a bounded curve. Trimming first also makes
+            // the converted B-spline's parameter range explicit and exact.
+            Handle(Geom_TrimmedCurve) bounded = new Geom_TrimmedCurve(base, first, last);
+            spline = GeomConvert::CurveToBSplineCurve(bounded);
         } catch (const Standard_Failure&) {
-            // Offset/unsupported curve families remain explicitly unavailable;
-            // callers must surface a diagnostic rather than approximate them.
             return out;
         }
     }
@@ -1333,8 +1350,8 @@ NurbsCurveData edge_nurbs_curve_data(const TopoDS_Edge& edge) {
     out.periodic = world->IsPeriodic();
     out.reversed = edge.Orientation() == TopAbs_REVERSED;
     out.degree = static_cast<uint32_t>(world->Degree());
-    out.first = first;
-    out.last = last;
+    out.first = was_bspline ? first : world->FirstParameter();
+    out.last = was_bspline ? last : world->LastParameter();
     out.poles.reserve(static_cast<size_t>(world->NbPoles()) * 3);
     for (int i = 1; i <= world->NbPoles(); ++i) {
         const gp_Pnt& p = world->Pole(i);
