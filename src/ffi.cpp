@@ -677,6 +677,45 @@ static void append_identity_subshape_history(
     }
 }
 
+// Transfer all OCCT BRepTools_History descendants for one subshape kind.
+// Unchanged TShapes are emitted as identity pairs; removed shapes have no target.
+static void append_brep_history_subshape_history(
+    const Handle(BRepTools_History)& history,
+    const TopoDS_Shape& source,
+    const TopoDS_Shape& result,
+    TopAbs_ShapeEnum kind,
+    rust::Vec<uint64_t>& out)
+{
+    if (history.IsNull()) {
+        append_identity_subshape_history(source, result, kind, out);
+        return;
+    }
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> source_shapes, result_shapes;
+    TopExp::MapShapes(source, kind, source_shapes);
+    TopExp::MapShapes(result, kind, result_shapes);
+    for (int i = 1; i <= source_shapes.Extent(); ++i) {
+        const TopoDS_Shape& source_shape = source_shapes(i);
+        const uint64_t source_id = reinterpret_cast<uint64_t>(source_shape.TShape().get());
+        std::unordered_set<uint64_t> emitted;
+        if (result_shapes.Contains(source_shape) && emitted.insert(source_id).second) {
+            out.push_back(source_id);
+            out.push_back(source_id);
+        }
+        auto append_images = [&](const NCollection_List<TopoDS_Shape>& images) {
+            for (NCollection_List<TopoDS_Shape>::Iterator it(images); it.More(); it.Next()) {
+                if (!result_shapes.Contains(it.Value())) continue;
+                const uint64_t result_id = reinterpret_cast<uint64_t>(it.Value().TShape().get());
+                if (emitted.insert(result_id).second) {
+                    out.push_back(result_id);
+                    out.push_back(source_id);
+                }
+            }
+        };
+        append_images(history->Modified(source_shape));
+        append_images(history->Generated(source_shape));
+    }
+}
+
 // BRepBuilderAPI_Copy preserves subshape traversal order. Emit exact post→pre
 // TShape pairs for a copy, independently for each topology kind.
 static void append_copy_subshape_history(
@@ -864,24 +903,9 @@ std::unique_ptr<TopoDS_Solid> builder_clean(
     auto result = to_solid(unifier.Shape());
 
     Handle(BRepTools_History) history = unifier.History();
-    if (!history.IsNull()) {
-        for (TopExp_Explorer ex(shape, TopAbs_FACE); ex.More(); ex.Next()) {
-            const TopoDS_Shape& old_face = ex.Current();
-            uint64_t old_id = reinterpret_cast<uint64_t>(old_face.TShape().get());
-            if (history->IsRemoved(old_face)) continue;
-            const NCollection_List<TopoDS_Shape>& mods = history->Modified(old_face);
-            if (mods.IsEmpty()) {
-                // Unchanged: TShape* is the same in the result.
-                out_history.push_back(old_id);
-                out_history.push_back(old_id);
-            } else {
-                // Merged: use only the first resulting face (first-found wins).
-                uint64_t new_id = reinterpret_cast<uint64_t>(mods.First().TShape().get());
-                out_history.push_back(new_id);
-                out_history.push_back(old_id);
-            }
-        }
-    }
+    append_brep_history_subshape_history(history, shape, unifier.Shape(), TopAbs_FACE, out_history);
+    append_brep_history_subshape_history(history, shape, unifier.Shape(), TopAbs_EDGE, out_history);
+    append_brep_history_subshape_history(history, shape, unifier.Shape(), TopAbs_VERTEX, out_history);
     return result;
 }
 
@@ -2398,9 +2422,9 @@ std::unique_ptr<TopoDS_Solid> make_offset(
     if (!offsetter.IsDone()) throw std::runtime_error("BRepOffset_MakeOffset did not complete");
     TopoDS_Shape result = offsetter.Shape();
     if (result.IsNull()) throw std::runtime_error("BRepOffset_MakeOffset produced no shape");
-    std::unordered_map<uint64_t, uint64_t> relay;
-    relay_from_builder(offsetter, shape, result, relay, BRepTools_History::TRelationType_Generated); // offset faces are Generated, not Modified; MakeSolid below reuses them
-    relay_into_history(&relay, nullptr, out_history);
+    append_builder_subshape_history(offsetter, shape, result, TopAbs_FACE, out_history);
+    append_builder_subshape_history(offsetter, shape, result, TopAbs_EDGE, out_history);
+    append_builder_subshape_history(offsetter, shape, result, TopAbs_VERTEX, out_history);
     return solid_from_shell(result);
 }
 
