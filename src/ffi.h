@@ -474,7 +474,7 @@ std::unique_ptr<TopoDS_Solid> make_bspline_solid(
 
 // ==================== Exact OCCT HLR ====================
 // Orthographic HLR. direction is the view direction; up defines roll.
-void solid_hlr(const TopoDS_Solid&, double ox,double oy,double oz,double dx,double dy,double dz,double rx,double ry,double rz, std::vector<TopoDS_Edge>& visible, std::vector<TopoDS_Edge>& hidden, std::vector<TopoDS_Edge>& outline);
+void solid_hlr(const TopoDS_Solid&, double ox,double oy,double oz,double dx,double dy,double dz,double rx,double ry,double rz,double tolerance, std::vector<TopoDS_Edge>& visible, std::vector<TopoDS_Edge>& hidden, std::vector<TopoDS_Edge>& outline);
 
 // ==================== Face Methods ====================
 
