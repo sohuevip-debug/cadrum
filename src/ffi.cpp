@@ -19,6 +19,9 @@
 #include <TopExp_Explorer.hxx>
 #include <HLRBRep_Algo.hxx>
 #include <HLRBRep_HLRToShape.hxx>
+#include <HLRBRep_Data.hxx>
+#include <HLRAlgo_Projector.hxx>
+#include <cmath>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
@@ -2473,11 +2476,13 @@ void solid_hlr(
     double ox,double oy,double oz,
     double dx,double dy,double dz,
     double rx,double ry,double rz,
+    double tolerance,
     std::vector<TopoDS_Edge>& visible,
     std::vector<TopoDS_Edge>& hidden,
     std::vector<TopoDS_Edge>& outline)
 {
     if (solid.IsNull()) throw std::runtime_error("HLR input solid is null");
+    if (!std::isfinite(tolerance) || tolerance <= 0.0) throw std::runtime_error("HLR tolerance must be finite and positive");
     gp_Dir direction(dx,dy,dz);
     gp_Dir right(rx,ry,rz);
     if (std::abs(direction.Dot(right)) > 1.0e-8)
@@ -2485,12 +2490,19 @@ void solid_hlr(
     gp_Ax2 projection(gp_Pnt(ox,oy,oz), direction, right);
     HLRBRep_Algo algorithm;
     algorithm.Add(solid);
-    algorithm.Projector(projection);
+    HLRAlgo_Projector projector(projection);
+    algorithm.Projector(projector);
     algorithm.Update();
+    algorithm.DataStructure()->Tolerance(static_cast<float>(tolerance));
     algorithm.Hide();
     HLRBRep_HLRToShape result(algorithm);
     append_hlr_edges(result.VCompound(), visible);
+    append_hlr_edges(result.Rg1LineVCompound(), visible);
+    append_hlr_edges(result.RgNLineVCompound(), visible);
     append_hlr_edges(result.HCompound(), hidden);
+    append_hlr_edges(result.Rg1LineHCompound(), hidden);
+    append_hlr_edges(result.RgNLineHCompound(), hidden);
+    append_hlr_edges(result.OutLineHCompound(), hidden);
     append_hlr_edges(result.OutLineVCompound(), outline);
 }
 
