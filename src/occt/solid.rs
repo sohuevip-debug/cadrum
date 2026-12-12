@@ -676,6 +676,25 @@ mod history_tests {
     use glam::DVec3;
 
     #[test]
+    fn ffi_solid_wrapping_retains_face_edge_and_vertex_history_pairs() {
+        let source = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
+        let face_id = source.iter_face().next().unwrap().id();
+        let edge_id = source.iter_edge().next().unwrap().id();
+        let vertex_id = source.iter_vertex().next().unwrap().id();
+        let history = vec![face_id, face_id, edge_id, edge_id, vertex_id, vertex_id];
+
+        let mut solids = ffi::shape_vec_new();
+        ffi::shape_vec_push(solids.pin_mut(), &source.inner);
+        let mut wrapped = Solid::from_ffi(&solids, &std::collections::HashMap::new(), &history);
+        let wrapped = wrapped.pop().expect("one wrapped solid");
+        let retained: std::collections::HashSet<[u64; 2]> = wrapped.iter_history().collect();
+
+        assert!(retained.contains(&[face_id, face_id]));
+        assert!(retained.contains(&[edge_id, edge_id]));
+        assert!(retained.contains(&[vertex_id, vertex_id]));
+    }
+
+    #[test]
     fn fillet_history_contains_edge_descendants_not_only_faces() {
         let source = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
         let source_edge_ids: Vec<u64> = source.iter_edge().map(|edge| edge.id()).collect();
