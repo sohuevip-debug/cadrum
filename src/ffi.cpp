@@ -2032,6 +2032,8 @@ std::unique_ptr<TopoDS_Solid> builder_fillet(
         // No-op: shallow copy; every face is identity.
         std::unordered_map<uint64_t, uint64_t> relay;
         relay_from_pair(solid, solid, relay);
+        relay_from_pair_edges(solid, solid, relay);
+        relay_from_pair_vertices(solid, solid, relay);
         relay_into_history(&relay, nullptr, out_history);
         return std::make_unique<TopoDS_Solid>(solid);
     }
@@ -2065,6 +2067,8 @@ std::unique_ptr<TopoDS_Solid> builder_chamfer(
         // No-op: shallow copy; every face is identity.
         std::unordered_map<uint64_t, uint64_t> relay;
         relay_from_pair(solid, solid, relay);
+        relay_from_pair_edges(solid, solid, relay);
+        relay_from_pair_vertices(solid, solid, relay);
         relay_into_history(&relay, nullptr, out_history);
         return std::make_unique<TopoDS_Solid>(solid);
     }
@@ -2082,6 +2086,8 @@ std::unique_ptr<TopoDS_Solid> builder_chamfer(
     // No copy, so relay keys are final faces (identity for untouched).
     std::unordered_map<uint64_t, uint64_t> relay;
     relay_from_builder(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder_edges(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder_vertices(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
     relay_into_history(&relay, nullptr, out_history);
     return out;
 }
