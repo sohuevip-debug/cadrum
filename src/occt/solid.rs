@@ -211,7 +211,7 @@ impl Solid {
 	// Carry face colours across mixed subshape history pairs (only face TShape IDs can match colormap keys), and carry the solid's own colour onto the new solid.
 	fn remap_colormap(&self, new_inner: &ffi::TopoDS_Solid, history: &[u64]) -> std::collections::HashMap<u64, crate::common::color::Color> {
 		let mut colormap: std::collections::HashMap<u64, crate::common::color::Color> = history.chunks_exact(2).filter_map(|p| Some((p[0], *self.colormap.get(&p[1])?))).collect();
-		// `history` relates faces only, so the solid's own colour is carried across by hand.
+		// Only face entries have per-face colour keys; the solid's own colour is carried across by hand.
 		if let Some(&color) = self.colormap.get(&ffi::solid_tshape_id(&self.inner)) {
 			colormap.insert(ffi::solid_tshape_id(new_inner), color);
 		}
@@ -685,12 +685,18 @@ mod history_tests {
         let selected = source.iter_edge().next().expect("box has edges");
         let result = source.fillet_edges(1.0, [selected]).expect("valid box fillet");
         let history: Vec<[u64; 2]> = result.iter_history().collect();
+        let result_edge_ids: std::collections::HashSet<u64> = result.iter_edge().map(|edge| edge.id()).collect();
+        let result_vertex_ids: std::collections::HashSet<u64> = result.iter_vertex().map(|vertex| vertex.id()).collect();
 
         // Unselected source edges and vertices survive and must be represented
-        // in the same typed TShape history stream consumed by RAi.
-        assert!(history.iter().any(|[_, source_id]| source_edge_ids[1..].contains(source_id)),
-            "builder history must include edge descendants as well as face descendants");
-        assert!(history.iter().any(|[_, source_id]| source_vertex_ids.contains(source_id)),
-            "builder history must include vertex descendants as well as face and edge descendants");
+        // by result IDs that really belong to the output B-Rep.
+        assert!(history.iter().any(|[post_id, source_id]| result_edge_ids.contains(post_id) && source_edge_ids[1..].contains(source_id)),
+            "builder history must include valid edge descendants, not only face descendants");
+        assert!(history.iter().any(|[post_id, source_id]| result_vertex_ids.contains(post_id) && source_vertex_ids.contains(source_id)),
+            "builder history must include valid vertex descendants, not only face and edge descendants");
+        assert!(history.iter().all(|[post_id, _]| result_edge_ids.contains(post_id)
+            || result_vertex_ids.contains(post_id)
+            || result.iter_face().any(|face| face.id() == *post_id)),
+            "every history result ID must belong to a face, edge or vertex in the output B-Rep");
     }
 }
