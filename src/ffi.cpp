@@ -153,6 +153,7 @@
 #include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
+#include <unordered_set>
 #include <array>
 
 namespace cadrum {
@@ -694,6 +695,59 @@ static void relay_from_builder_vertices(
                 relay[reinterpret_cast<uint64_t>(it.Value().TShape().get())] = source_id;
             }
         }
+    }
+}
+
+// Emit exact [result TShape, source TShape] lineage for every unique descendant.
+// A result shape may have multiple source ancestors, so this uses a vector rather
+// than a result→source map; consumers can reject many-to-one ambiguity explicitly.
+template <typename Builder>
+static void append_builder_subshape_history(
+    Builder& builder,
+    const TopoDS_Shape& src,
+    const TopoDS_Shape& dest,
+    TopAbs_ShapeEnum kind,
+    rust::Vec<uint64_t>& out)
+{
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> dest_shapes;
+    TopExp::MapShapes(dest, kind, dest_shapes);
+    for (TopExp_Explorer ex(src, kind); ex.More(); ex.Next()) {
+        const TopoDS_Shape& source_shape = ex.Current();
+        const uint64_t source_id = reinterpret_cast<uint64_t>(source_shape.TShape().get());
+        std::unordered_set<uint64_t> emitted;
+        if (dest_shapes.Contains(source_shape) && emitted.insert(source_id).second) {
+            out.push_back(source_id);
+            out.push_back(source_id);
+        }
+        auto append_images = [&](const NCollection_List<TopoDS_Shape>& images) {
+            for (NCollection_List<TopoDS_Shape>::Iterator it(images); it.More(); it.Next()) {
+                if (!dest_shapes.Contains(it.Value())) continue;
+                const uint64_t result_id = reinterpret_cast<uint64_t>(it.Value().TShape().get());
+                if (emitted.insert(result_id).second) {
+                    out.push_back(result_id);
+                    out.push_back(source_id);
+                }
+            }
+        };
+        append_images(builder.Modified(source_shape));
+        append_images(builder.Generated(source_shape));
+    }
+}
+
+static void append_identity_subshape_history(
+    const TopoDS_Shape& source,
+    const TopoDS_Shape& result,
+    TopAbs_ShapeEnum kind,
+    rust::Vec<uint64_t>& out)
+{
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> result_shapes;
+    TopExp::MapShapes(result, kind, result_shapes);
+    for (TopExp_Explorer ex(source, kind); ex.More(); ex.Next()) {
+        const TopoDS_Shape& shape = ex.Current();
+        if (!result_shapes.Contains(shape)) continue;
+        const uint64_t id = reinterpret_cast<uint64_t>(shape.TShape().get());
+        out.push_back(id);
+        out.push_back(id);
     }
 }
 
@@ -2004,11 +2058,9 @@ std::unique_ptr<TopoDS_Solid> builder_thick_solid(
         if (!solid_maker.IsDone()) throw std::runtime_error("BRepBuilderAPI_MakeSolid did not complete");
         // Sealed case: original faces are retained as identity; offset walls
         // are Generated (src is an edge) and intentionally absent.
-        std::unordered_map<uint64_t, uint64_t> relay;
-        relay_from_pair(solid, solid, relay);
-        relay_from_pair_edges(solid, solid, relay);
-        relay_from_pair_vertices(solid, solid, relay);
-        relay_into_history(&relay, nullptr, out_history);
+        append_identity_subshape_history(solid, solid, TopAbs_FACE, out_history);
+        append_identity_subshape_history(solid, solid, TopAbs_EDGE, out_history);
+        append_identity_subshape_history(solid, solid, TopAbs_VERTEX, out_history);
         return std::make_unique<TopoDS_Solid>(solid_maker.Solid());
     }
 
@@ -2026,14 +2078,9 @@ std::unique_ptr<TopoDS_Solid> builder_thick_solid(
     builder.Build();
     if (!builder.IsDone()) throw std::runtime_error("BRepOffsetAPI_MakeThickSolid did not complete");
     // No copy, so relay keys are final faces.
-    std::unordered_map<uint64_t, uint64_t> relay;
-    relay_from_builder(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Modified);
-    relay_from_builder(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Generated);
-    relay_from_builder_edges(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Modified);
-    relay_from_builder_edges(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Generated);
-    relay_from_builder_vertices(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Modified);
-    relay_from_builder_vertices(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Generated);
-    relay_into_history(&relay, nullptr, out_history);
+    append_builder_subshape_history(builder, solid, builder.Shape(), TopAbs_FACE, out_history);
+    append_builder_subshape_history(builder, solid, builder.Shape(), TopAbs_EDGE, out_history);
+    append_builder_subshape_history(builder, solid, builder.Shape(), TopAbs_VERTEX, out_history);
     return to_solid(builder.Shape());
 }
 
@@ -2045,11 +2092,9 @@ std::unique_ptr<TopoDS_Solid> builder_fillet(
 {
     if (edges.empty()) {
         // No-op: shallow copy; every face is identity.
-        std::unordered_map<uint64_t, uint64_t> relay;
-        relay_from_pair(solid, solid, relay);
-        relay_from_pair_edges(solid, solid, relay);
-        relay_from_pair_vertices(solid, solid, relay);
-        relay_into_history(&relay, nullptr, out_history);
+        append_identity_subshape_history(solid, solid, TopAbs_FACE, out_history);
+        append_identity_subshape_history(solid, solid, TopAbs_EDGE, out_history);
+        append_identity_subshape_history(solid, solid, TopAbs_VERTEX, out_history);
         return std::make_unique<TopoDS_Solid>(solid);
     }
     BRepFilletAPI_MakeFillet mk(solid);
@@ -2064,14 +2109,9 @@ std::unique_ptr<TopoDS_Solid> builder_fillet(
     // MakeFillet can wrap the solid in a compound even if it contains only one solid.
     auto out = to_solid(result);
     // No copy, so relay keys are final faces (identity for untouched).
-    std::unordered_map<uint64_t, uint64_t> relay;
-    relay_from_builder(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
-    relay_from_builder(mk, solid, result, relay, BRepTools_History::TRelationType_Generated);
-    relay_from_builder_edges(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
-    relay_from_builder_edges(mk, solid, result, relay, BRepTools_History::TRelationType_Generated);
-    relay_from_builder_vertices(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
-    relay_from_builder_vertices(mk, solid, result, relay, BRepTools_History::TRelationType_Generated);
-    relay_into_history(&relay, nullptr, out_history);
+    append_builder_subshape_history(mk, solid, result, TopAbs_FACE, out_history);
+    append_builder_subshape_history(mk, solid, result, TopAbs_EDGE, out_history);
+    append_builder_subshape_history(mk, solid, result, TopAbs_VERTEX, out_history);
     return out;
 }
 
@@ -2083,11 +2123,9 @@ std::unique_ptr<TopoDS_Solid> builder_chamfer(
 {
     if (edges.empty()) {
         // No-op: shallow copy; every face is identity.
-        std::unordered_map<uint64_t, uint64_t> relay;
-        relay_from_pair(solid, solid, relay);
-        relay_from_pair_edges(solid, solid, relay);
-        relay_from_pair_vertices(solid, solid, relay);
-        relay_into_history(&relay, nullptr, out_history);
+        append_identity_subshape_history(solid, solid, TopAbs_FACE, out_history);
+        append_identity_subshape_history(solid, solid, TopAbs_EDGE, out_history);
+        append_identity_subshape_history(solid, solid, TopAbs_VERTEX, out_history);
         return std::make_unique<TopoDS_Solid>(solid);
     }
     BRepFilletAPI_MakeChamfer mk(solid);
@@ -2102,14 +2140,9 @@ std::unique_ptr<TopoDS_Solid> builder_chamfer(
     // Like MakeFillet, MakeChamfer may wrap the result in a compound even if it contains only one solid.
     auto out = to_solid(result);
     // No copy, so relay keys are final faces (identity for untouched).
-    std::unordered_map<uint64_t, uint64_t> relay;
-    relay_from_builder(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
-    relay_from_builder(mk, solid, result, relay, BRepTools_History::TRelationType_Generated);
-    relay_from_builder_edges(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
-    relay_from_builder_edges(mk, solid, result, relay, BRepTools_History::TRelationType_Generated);
-    relay_from_builder_vertices(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
-    relay_from_builder_vertices(mk, solid, result, relay, BRepTools_History::TRelationType_Generated);
-    relay_into_history(&relay, nullptr, out_history);
+    append_builder_subshape_history(mk, solid, result, TopAbs_FACE, out_history);
+    append_builder_subshape_history(mk, solid, result, TopAbs_EDGE, out_history);
+    append_builder_subshape_history(mk, solid, result, TopAbs_VERTEX, out_history);
     return out;
 }
 
