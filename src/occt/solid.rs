@@ -148,20 +148,22 @@ impl Solid {
 
 	/// Compute exact orthographic hidden-line removal with OCCT's HLRBRep_Algo.
 	/// The returned curves remain native TopoDS_Edge geometry in the projection plane.
-	pub fn hidden_line_removal(&self, origin: DVec3, direction: DVec3, up: DVec3) -> Result<super::hlr::HlrResult, Error> {
-		if !origin.is_finite() || !direction.is_finite() || !up.is_finite()
-			|| direction.length_squared() <= 1.0e-20 || up.length_squared() <= 1.0e-20 {
+	pub fn hidden_line_removal(&self, origin: DVec3, direction: DVec3, right: DVec3) -> Result<super::hlr::HlrResult, Error> {
+		if !origin.is_finite() || !direction.is_finite() || !right.is_finite()
+			|| direction.length_squared() <= 1.0e-20 || right.length_squared() <= 1.0e-20 {
 			return Err(Error::Validation("HLR frame vectors must be finite and non-zero".into()));
 		}
 		let d = direction.normalize();
-		let u = up.normalize();
-		if d.dot(u).abs() > 1.0e-8 {
-			return Err(Error::Validation("HLR view direction and up vector must be perpendicular".into()));
+		let r = right.normalize();
+		if d.dot(r).abs() > 1.0e-8 {
+			return Err(Error::Validation("HLR view direction and right vector must be perpendicular".into()));
 		}
-		let args = (origin.x, origin.y, origin.z, d.x, d.y, d.z, u.x, u.y, u.z);
-		let visible = ffi::solid_hlr_visible_edges(&self.inner, args.0,args.1,args.2,args.3,args.4,args.5,args.6,args.7,args.8);
-		let hidden = ffi::solid_hlr_hidden_edges(&self.inner, args.0,args.1,args.2,args.3,args.4,args.5,args.6,args.7,args.8);
-		let outline = ffi::solid_hlr_outline_edges(&self.inner, args.0,args.1,args.2,args.3,args.4,args.5,args.6,args.7,args.8);
+		let mut visible = ffi::edge_vec_new();
+		let mut hidden = ffi::edge_vec_new();
+		let mut outline = ffi::edge_vec_new();
+		ffi::solid_hlr(&self.inner, origin.x,origin.y,origin.z,d.x,d.y,d.z,r.x,r.y,r.z,
+			visible.pin_mut(), hidden.pin_mut(), outline.pin_mut())
+			.map_err(|e| Error::Validation(format!("OCCT HLR failed: {}", e.what())))?;
 		let collect = |raw: &cxx::CxxVector<ffi::TopoDS_Edge>| raw.iter().map(|edge| Edge { inner: ffi::clone_edge_handle(edge) }).collect();
 		Ok(super::hlr::HlrResult { visible_edges: collect(&visible), hidden_edges: collect(&hidden), outline_edges: collect(&outline) })
 	}
