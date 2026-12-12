@@ -2028,8 +2028,11 @@ std::unique_ptr<TopoDS_Solid> builder_thick_solid(
     // No copy, so relay keys are final faces.
     std::unordered_map<uint64_t, uint64_t> relay;
     relay_from_builder(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Generated);
     relay_from_builder_edges(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder_edges(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Generated);
     relay_from_builder_vertices(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder_vertices(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Generated);
     relay_into_history(&relay, nullptr, out_history);
     return to_solid(builder.Shape());
 }
@@ -2063,8 +2066,11 @@ std::unique_ptr<TopoDS_Solid> builder_fillet(
     // No copy, so relay keys are final faces (identity for untouched).
     std::unordered_map<uint64_t, uint64_t> relay;
     relay_from_builder(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder(mk, solid, result, relay, BRepTools_History::TRelationType_Generated);
     relay_from_builder_edges(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder_edges(mk, solid, result, relay, BRepTools_History::TRelationType_Generated);
     relay_from_builder_vertices(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder_vertices(mk, solid, result, relay, BRepTools_History::TRelationType_Generated);
     relay_into_history(&relay, nullptr, out_history);
     return out;
 }
@@ -2098,8 +2104,11 @@ std::unique_ptr<TopoDS_Solid> builder_chamfer(
     // No copy, so relay keys are final faces (identity for untouched).
     std::unordered_map<uint64_t, uint64_t> relay;
     relay_from_builder(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder(mk, solid, result, relay, BRepTools_History::TRelationType_Generated);
     relay_from_builder_edges(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder_edges(mk, solid, result, relay, BRepTools_History::TRelationType_Generated);
     relay_from_builder_vertices(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder_vertices(mk, solid, result, relay, BRepTools_History::TRelationType_Generated);
     relay_into_history(&relay, nullptr, out_history);
     return out;
 }
