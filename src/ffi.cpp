@@ -1,5 +1,6 @@
 #include "cadrum/src/ffi.rs.h"
 
+#include <algorithm>
 // ==================== OCCT headers (impl only — not exposed via wrapper.h) ====================
 //
 // Grouped by responsibility. Anything used in wrapper.h is included there;
