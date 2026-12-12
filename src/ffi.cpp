@@ -2461,41 +2461,38 @@ std::unique_ptr<TopoDS_Solid> make_bspline_solid(
 
 
 // ==================== Exact OCCT HLR ====================
-// A fresh algorithm instance per request avoids mutable algorithm state
-// leaking between views. Returned edges are exact OCCT projected curves.
-static std::unique_ptr<std::vector<TopoDS_Edge>> run_solid_hlr(
+// One algorithm pass computes all edge classes for a drawing view.
+static void append_hlr_edges(const TopoDS_Shape& compound, std::vector<TopoDS_Edge>& edges)
+{
+    if (compound.IsNull()) return;
+    for (TopExp_Explorer it(compound, TopAbs_EDGE); it.More(); it.Next())
+        edges.push_back(TopoDS::Edge(it.Current()));
+}
+void solid_hlr(
     const TopoDS_Solid& solid,
     double ox,double oy,double oz,
     double dx,double dy,double dz,
-    double ux,double uy,double uz,
-    int kind)
+    double rx,double ry,double rz,
+    std::vector<TopoDS_Edge>& visible,
+    std::vector<TopoDS_Edge>& hidden,
+    std::vector<TopoDS_Edge>& outline)
 {
     if (solid.IsNull()) throw std::runtime_error("HLR input solid is null");
     gp_Dir direction(dx,dy,dz);
-    gp_Dir x_direction(ux,uy,uz);
-    if (std::abs(direction.Dot(x_direction)) > 1.0e-8)
-        throw std::runtime_error("HLR up/right vector must be perpendicular to view direction");
-    gp_Ax2 projection(gp_Pnt(ox,oy,oz), direction, x_direction);
+    gp_Dir right(rx,ry,rz);
+    if (std::abs(direction.Dot(right)) > 1.0e-8)
+        throw std::runtime_error("HLR right vector must be perpendicular to view direction");
+    gp_Ax2 projection(gp_Pnt(ox,oy,oz), direction, right);
     HLRBRep_Algo algorithm;
     algorithm.Add(solid);
     algorithm.Projector(projection);
     algorithm.Update();
     algorithm.Hide();
     HLRBRep_HLRToShape result(algorithm);
-    TopoDS_Shape compound;
-    if (kind == 0) compound = result.VCompound();
-    else if (kind == 1) compound = result.HCompound();
-    else compound = result.OutLineVCompound();
-    auto edges = std::make_unique<std::vector<TopoDS_Edge>>();
-    if (!compound.IsNull()) {
-        for (TopExp_Explorer it(compound, TopAbs_EDGE); it.More(); it.Next())
-            edges->push_back(TopoDS::Edge(it.Current()));
-    }
-    return edges;
+    append_hlr_edges(result.VCompound(), visible);
+    append_hlr_edges(result.HCompound(), hidden);
+    append_hlr_edges(result.OutLineVCompound(), outline);
 }
-std::unique_ptr<std::vector<TopoDS_Edge>> solid_hlr_visible_edges(const TopoDS_Solid& s,double ox,double oy,double oz,double dx,double dy,double dz,double ux,double uy,double uz){return run_solid_hlr(s,ox,oy,oz,dx,dy,dz,ux,uy,uz,0);}
-std::unique_ptr<std::vector<TopoDS_Edge>> solid_hlr_hidden_edges(const TopoDS_Solid& s,double ox,double oy,double oz,double dx,double dy,double dz,double ux,double uy,double uz){return run_solid_hlr(s,ox,oy,oz,dx,dy,dz,ux,uy,uz,1);}
-std::unique_ptr<std::vector<TopoDS_Edge>> solid_hlr_outline_edges(const TopoDS_Solid& s,double ox,double oy,double oz,double dx,double dy,double dz,double ux,double uy,double uz){return run_solid_hlr(s,ox,oy,oz,dx,dy,dz,ux,uy,uz,2);}
 
 // ==================== Streambuf bridges (ffi.cpp-internal) ====================
 
