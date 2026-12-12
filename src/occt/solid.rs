@@ -130,7 +130,7 @@ pub struct Solid {
 	vertices: OnceLock<Vec<Vertex>>,
 	// Keyed by a face's TShape id, or by `Solid::id()` for the solid as a whole; a face colour wins. Other solids' keys may be present (`from_ffi`).
 	colormap: std::collections::HashMap<u64, crate::common::color::Color>,
-	// Face-derivation history as flat `[post_id, src_id, ...]` TShape* pairs, kept across translate/rotate/color and empty for primitives, builders, I/O reads and after scale/mirror/Clone.
+	// OCCT builder lineage as flat `[post_id, src_id, ...]` TShape* pairs for faces, edges and vertices; kept across translate/rotate/color and empty for primitives, I/O reads and after deep Clone.
 	history: Vec<u64>,
 }
 
