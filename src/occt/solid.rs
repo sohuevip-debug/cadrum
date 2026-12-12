@@ -208,7 +208,7 @@ impl Solid {
 		&mut self.colormap
 	}
 
-	// Carry face colours across `history` `[post_id, src_id]` pairs, and the solid's own colour onto the new solid.
+	// Carry face colours across mixed subshape history pairs (only face TShape IDs can match colormap keys), and carry the solid's own colour onto the new solid.
 	fn remap_colormap(&self, new_inner: &ffi::TopoDS_Solid, history: &[u64]) -> std::collections::HashMap<u64, crate::common::color::Color> {
 		let mut colormap: std::collections::HashMap<u64, crate::common::color::Color> = history.chunks_exact(2).filter_map(|p| Some((p[0], *self.colormap.get(&p[1])?))).collect();
 		// `history` relates faces only, so the solid's own colour is carried across by hand.
