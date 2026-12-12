@@ -695,6 +695,20 @@ mod history_tests {
     }
 
     #[test]
+    fn clean_history_keeps_all_unchanged_topology_kinds() {
+        let source = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
+        let source_edge = source.iter_edge().next().unwrap().id();
+        let source_vertex = source.iter_vertex().next().unwrap().id();
+        let result = source.clean().expect("valid cube clean");
+        let history: Vec<[u64; 2]> = result.iter_history().collect();
+
+        assert!(history.iter().any(|[post_id, source_id]| *post_id == source_edge && *source_id == source_edge),
+            "clean must retain unchanged edge identity lineage");
+        assert!(history.iter().any(|[post_id, source_id]| *post_id == source_vertex && *source_id == source_vertex),
+            "clean must retain unchanged vertex identity lineage");
+    }
+
+    #[test]
     fn boolean_history_preserves_edge_and_vertex_ancestry_through_copy() {
         let left = Solid::cube(DVec3::ZERO, DVec3::splat(10.0));
         let right = Solid::cube(DVec3::new(5.0, 0.0, 0.0), DVec3::splat(10.0));
