@@ -644,6 +644,58 @@ static void relay_from_builder(
     }
 }
 
+// Edge descendants are carried alongside faces in the same typed TShape-ID map.
+// OCCT history is shape-generic; omitting edges made downstream edge selections impossible
+// to migrate even though the builder reported their Modified/Generated descendants.
+template <typename Builder>
+static void relay_from_builder_edges(
+    Builder& builder,
+    const TopoDS_Shape& src,
+    const TopoDS_Shape& dest,
+    std::unordered_map<uint64_t, uint64_t>& relay,
+    BRepTools_History::TRelationType relation)
+{
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> dest_edges;
+    TopExp::MapShapes(dest, TopAbs_EDGE, dest_edges);
+    for (TopExp_Explorer ex(src, TopAbs_EDGE); ex.More(); ex.Next()) {
+        const TopoDS_Shape& source_edge = ex.Current();
+        const uint64_t source_id = reinterpret_cast<uint64_t>(source_edge.TShape().get());
+        if (dest_edges.Contains(source_edge)) relay[source_id] = source_id;
+        const NCollection_List<TopoDS_Shape>& images = relation == BRepTools_History::TRelationType_Generated
+            ? builder.Generated(source_edge) : builder.Modified(source_edge);
+        for (NCollection_List<TopoDS_Shape>::Iterator it(images); it.More(); it.Next()) {
+            if (dest_edges.Contains(it.Value())) {
+                relay[reinterpret_cast<uint64_t>(it.Value().TShape().get())] = source_id;
+            }
+        }
+    }
+}
+
+// Vertex descendants use the same OCCT Builder History contract as faces and edges.
+template <typename Builder>
+static void relay_from_builder_vertices(
+    Builder& builder,
+    const TopoDS_Shape& src,
+    const TopoDS_Shape& dest,
+    std::unordered_map<uint64_t, uint64_t>& relay,
+    BRepTools_History::TRelationType relation)
+{
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> dest_vertices;
+    TopExp::MapShapes(dest, TopAbs_VERTEX, dest_vertices);
+    for (TopExp_Explorer ex(src, TopAbs_VERTEX); ex.More(); ex.Next()) {
+        const TopoDS_Shape& source_vertex = ex.Current();
+        const uint64_t source_id = reinterpret_cast<uint64_t>(source_vertex.TShape().get());
+        if (dest_vertices.Contains(source_vertex)) relay[source_id] = source_id;
+        const NCollection_List<TopoDS_Shape>& images = relation == BRepTools_History::TRelationType_Generated
+            ? builder.Generated(source_vertex) : builder.Modified(source_vertex);
+        for (NCollection_List<TopoDS_Shape>::Iterator it(images); it.More(); it.Next()) {
+            if (dest_vertices.Contains(it.Value())) {
+                relay[reinterpret_cast<uint64_t>(it.Value().TShape().get())] = source_id;
+            }
+        }
+    }
+}
+
 // {post → pre} by index (BRepBuilderAPI_Copy preserves traversal order).
 static void relay_from_pair(
     const TopoDS_Shape& pre_shape,
@@ -658,6 +710,34 @@ static void relay_from_pair(
         uint64_t pre_id = reinterpret_cast<uint64_t>(pre_map(i).TShape().get());
         uint64_t post_id = reinterpret_cast<uint64_t>(post_map(i).TShape().get());
         relay[post_id] = pre_id;
+    }
+}
+
+static void relay_from_pair_edges(
+    const TopoDS_Shape& pre_shape,
+    const TopoDS_Shape& post_shape,
+    std::unordered_map<uint64_t, uint64_t>& relay)
+{
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> pre_map, post_map;
+    TopExp::MapShapes(pre_shape, TopAbs_EDGE, pre_map);
+    TopExp::MapShapes(post_shape, TopAbs_EDGE, post_map);
+    for (int i = 1; i <= std::min(pre_map.Extent(), post_map.Extent()); ++i) {
+        relay[reinterpret_cast<uint64_t>(post_map(i).TShape().get())] =
+            reinterpret_cast<uint64_t>(pre_map(i).TShape().get());
+    }
+}
+
+static void relay_from_pair_vertices(
+    const TopoDS_Shape& pre_shape,
+    const TopoDS_Shape& post_shape,
+    std::unordered_map<uint64_t, uint64_t>& relay)
+{
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> pre_map, post_map;
+    TopExp::MapShapes(pre_shape, TopAbs_VERTEX, pre_map);
+    TopExp::MapShapes(post_shape, TopAbs_VERTEX, post_map);
+    for (int i = 1; i <= std::min(pre_map.Extent(), post_map.Extent()); ++i) {
+        relay[reinterpret_cast<uint64_t>(post_map(i).TShape().get())] =
+            reinterpret_cast<uint64_t>(pre_map(i).TShape().get());
     }
 }
 
@@ -1914,6 +1994,8 @@ std::unique_ptr<TopoDS_Solid> builder_thick_solid(
         // are Generated (src is an edge) and intentionally absent.
         std::unordered_map<uint64_t, uint64_t> relay;
         relay_from_pair(solid, solid, relay);
+        relay_from_pair_edges(solid, solid, relay);
+        relay_from_pair_vertices(solid, solid, relay);
         relay_into_history(&relay, nullptr, out_history);
         return std::make_unique<TopoDS_Solid>(solid_maker.Solid());
     }
@@ -1934,6 +2016,8 @@ std::unique_ptr<TopoDS_Solid> builder_thick_solid(
     // No copy, so relay keys are final faces.
     std::unordered_map<uint64_t, uint64_t> relay;
     relay_from_builder(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder_edges(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder_vertices(builder, solid, builder.Shape(), relay, BRepTools_History::TRelationType_Modified);
     relay_into_history(&relay, nullptr, out_history);
     return to_solid(builder.Shape());
 }
@@ -1965,6 +2049,8 @@ std::unique_ptr<TopoDS_Solid> builder_fillet(
     // No copy, so relay keys are final faces (identity for untouched).
     std::unordered_map<uint64_t, uint64_t> relay;
     relay_from_builder(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder_edges(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
+    relay_from_builder_vertices(mk, solid, result, relay, BRepTools_History::TRelationType_Modified);
     relay_into_history(&relay, nullptr, out_history);
     return out;
 }
