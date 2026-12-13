@@ -318,7 +318,7 @@ impl SolidStruct for Solid {
 
 	/// OCCT [result TShape ID, source TShape ID] pairs for face, edge and vertex descendants.
 	/// The stream is read-only; callers must reject missing or ambiguous descendants.
-	pub fn iter_history(&self) -> impl Iterator<Item = [u64; 2]> + '_ {
+	fn iter_history(&self) -> impl Iterator<Item = [u64; 2]> + '_ {
 		self.history.chunks_exact(2).map(|c| [c[0], c[1]])
 	}
 
