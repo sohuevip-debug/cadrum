@@ -34,6 +34,7 @@ struct MeshData;
 struct StepAssemblyNodeData;
 struct StepAssemblyDefinitionData;
 struct StepAssemblyOccurrenceData;
+struct StepAssemblyOccurrenceColorData;
 struct NurbsCurveData;
 struct NurbsSurfaceData;
 struct EdgeTopologyData;
