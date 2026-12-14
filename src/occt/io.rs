@@ -204,6 +204,129 @@ pub(super) fn read_step_assembly<R: Read>(reader: &mut R) -> Result<StepAssembly
 	Ok(StepAssemblyData { nodes, solids })
 }
 
+/// Read STEP/XDE while keeping part definitions local and occurrence placements separate.
+pub(super) fn read_step_assembly_instances<R: Read>(reader: &mut R) -> Result<StepAssemblyInstanceData, Error> {
+	let mut rust_reader = RustReader::from_ref(reader);
+	let mut raw_definitions = Vec::new();
+	let mut raw_occurrences = Vec::new();
+	let mut color_ids = Vec::new();
+	let mut rgb = Vec::new();
+	let raw_solids = ffi::read_step_assembly_instances_stream(
+		&mut rust_reader,
+		&mut raw_definitions,
+		&mut raw_occurrences,
+		&mut color_ids,
+		&mut rgb,
+	).map_err(|e| Error::Io(std::io::Error::new(
+		std::io::ErrorKind::InvalidData,
+		format!("step XDE instances: {}", e.what()),
+	)))?;
+
+	if color_ids.len().checked_mul(3) != Some(rgb.len()) {
+		return Err(Error::Io(std::io::Error::new(
+			std::io::ErrorKind::InvalidData,
+			"STEP XDE instance color ID/RGB buffer lengths are inconsistent",
+		)));
+	}
+
+	let mut expected_solid_start = 0usize;
+	for (definition_id, definition) in raw_definitions.iter().enumerate() {
+		let start = definition.solid_start as usize;
+		let Some(end) = start.checked_add(definition.solid_count as usize) else {
+			return Err(Error::Io(std::io::Error::new(
+				std::io::ErrorKind::InvalidData,
+				format!("STEP XDE definition {definition_id} solid range overflows"),
+			)));
+		};
+		if start != expected_solid_start || end > raw_solids.len() {
+			return Err(Error::Io(std::io::Error::new(
+				std::io::ErrorKind::InvalidData,
+				format!("STEP XDE definition {definition_id} has an invalid solid range"),
+			)));
+		}
+		expected_solid_start = end;
+	}
+	if expected_solid_start != raw_solids.len() {
+		return Err(Error::Io(std::io::Error::new(
+			std::io::ErrorKind::InvalidData,
+			"STEP XDE definition ranges do not cover the returned local geometry",
+		)));
+	}
+
+	for (index, occurrence) in raw_occurrences.iter().enumerate() {
+		if occurrence.parent_index != u32::MAX {
+			let parent_index = occurrence.parent_index as usize;
+			if parent_index >= index || !raw_occurrences[parent_index].is_assembly {
+				return Err(Error::Io(std::io::Error::new(
+					std::io::ErrorKind::InvalidData,
+					format!("STEP XDE occurrence {index} has an invalid parent"),
+				)));
+			}
+		}
+		if occurrence.definition_id != u32::MAX {
+			if occurrence.is_assembly || occurrence.definition_id as usize >= raw_definitions.len() {
+				return Err(Error::Io(std::io::Error::new(
+					std::io::ErrorKind::InvalidData,
+					format!("STEP XDE occurrence {index} has an invalid definition reference"),
+				)));
+			}
+		}
+		if occurrence.transform.len() != 12 || !occurrence.transform.iter().all(|value| value.is_finite()) {
+			return Err(Error::Io(std::io::Error::new(
+				std::io::ErrorKind::InvalidData,
+				format!("STEP XDE occurrence {index} has an invalid placement matrix"),
+			)));
+		}
+	}
+
+	let colormap: std::collections::HashMap<u64, Color> = color_ids.into_iter()
+		.zip(rgb.chunks_exact(3))
+		.map(|(id, color)| (id, Color { r: color[0], g: color[1], b: color[2] }))
+		.collect();
+
+	let mut definitions = Vec::with_capacity(raw_definitions.len());
+	for (definition_id, raw_definition) in raw_definitions.iter().enumerate() {
+		let start = raw_definition.solid_start as usize;
+		let end = start + raw_definition.solid_count as usize;
+		let mut solids = Vec::with_capacity(end - start);
+		for raw_solid in raw_solids.iter().skip(start).take(end - start) {
+			let solid = Solid::new(ffi::clone_solid_handle(raw_solid), colormap.clone(), Vec::new());
+			if !solid.is_valid() {
+				return Err(Error::Io(std::io::Error::new(
+					std::io::ErrorKind::InvalidData,
+					format!("STEP XDE local definition {definition_id} contains an invalid B-Rep solid"),
+				)));
+			}
+			solids.push(solid);
+		}
+		definitions.push(StepAssemblyDefinition {
+			id: definition_id,
+			name: raw_definition.name.clone(),
+			solids,
+		});
+	}
+
+	let nodes = raw_occurrences.into_iter().enumerate().map(|(index, occurrence)| {
+		let matrix = &occurrence.transform;
+		let transform = glam::DMat4::from_cols_array(&[
+			matrix[0], matrix[4], matrix[8], 0.0,
+			matrix[1], matrix[5], matrix[9], 0.0,
+			matrix[2], matrix[6], matrix[10], 0.0,
+			matrix[3], matrix[7], matrix[11], 1.0,
+		]);
+		let _ = index;
+		StepAssemblyInstanceNode {
+			name: occurrence.name,
+			parent: (occurrence.parent_index != u32::MAX).then_some(occurrence.parent_index as usize),
+			is_assembly: occurrence.is_assembly,
+			definition_id: (occurrence.definition_id != u32::MAX).then_some(occurrence.definition_id as usize),
+			transform,
+		}
+	}).collect();
+
+	Ok(StepAssemblyInstanceData { definitions, nodes })
+}
+
 pub(super) fn read_brep<R: Read>(reader: &mut R) -> Result<Vec<Solid>, Error> {
 	// Buffered whole: `BinTools::Read` seeks backwards to resolve shared sub-shape
 	// references, so it cannot run off a sequential stream.
