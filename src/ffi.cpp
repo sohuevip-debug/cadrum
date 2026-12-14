@@ -1300,6 +1300,11 @@ NurbsSurfaceData face_nurbs_surface_data(const TopoDS_Face& face) {
     return out;
 }
 
+std::unique_ptr<TopoDS_Face> reverse_face(const TopoDS_Face& face) {
+    if (face.IsNull()) throw std::runtime_error("cannot reverse a null face");
+    return std::make_unique<TopoDS_Face>(TopoDS::Face(face.Reversed()));
+}
+
 uint64_t face_tshape_id(const TopoDS_Face& face) {
     return reinterpret_cast<uint64_t>(face.TShape().get());
 }
