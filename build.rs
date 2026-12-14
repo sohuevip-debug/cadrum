@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 const OCCT_VERSION: &str = "V8_0_2";
 
 // Build revision for prebuilt tarballs. Update this when making non-OCCT-breaking changes that require cache invalidation (e.g. patch updates, build script changes, EH encoding changes, etc).
-const BUILD_REVISION: &str = "rev0";
+const BUILD_REVISION: &str = "rev1";
 
 fn release_name() -> String {
 	let target = env::var("TARGET").unwrap();
@@ -113,11 +113,28 @@ fn find_occt_whitelist(occt_root: &Path) -> Option<[PathBuf; 6]> {
 	let contains = |parents: &[PathBuf], prefx: &str| -> Option<PathBuf> { parents.iter().find_map(|parent| std::fs::read_dir(parent).ok()?.filter_map(Result::ok).find_map(|e| e.file_name().to_string_lossy().contains(prefx).then_some(e.path()))) };
 	// The licence texts sit at the install root on the Windows CMake layout and under share/doc/opencascade on the Unix one (OCCT INSTALL_DIR_DOC).
 	let doc_dir = occt_root.join("share").join("doc").join("opencascade");
+	let include_dir = pick(&[occt_root.join("include").join("opencascade"), occt_root.join("inc"), occt_root.join("include")])?;
+	let lib_dir = pick(&[occt_root.join("lib"), occt_root.join("win64").join("gcc").join("lib"), occt_root.join("win64").join("clang").join("lib"), occt_root.join("win64").join("vc14").join("lib")])?;
+	// A cache marker alone is not proof of a usable OCCT install. In particular,
+	// a partially extracted/old cache must not be accepted and fail much later
+	// as "could not find native static library TK...".
+	let missing: Vec<_> = OCC_LIBS.iter().filter(|name| {
+		let candidates = [
+			lib_dir.join(format!("{name}.lib")),
+			lib_dir.join(format!("lib{name}.a")),
+			lib_dir.join(format!("{name}.a")),
+		];
+		!candidates.iter().any(|p| p.is_file())
+	}).copied().collect();
+	if !missing.is_empty() {
+		eprintln!("cargo:warning=OCCT cache at {} is incomplete; missing static libraries: {}", lib_dir.display(), missing.join(", "));
+		return None;
+	}
 	Some([
 		// 0: include dir
-		pick(&[occt_root.join("include").join("opencascade"), occt_root.join("inc"), occt_root.join("include")])?,
+		include_dir,
 		// 1: lib dir
-		pick(&[occt_root.join("lib"), occt_root.join("win64").join("gcc").join("lib"), occt_root.join("win64").join("clang").join("lib"), occt_root.join("win64").join("vc14").join("lib")])?,
+		lib_dir,
 		// 2: source dir. "OCCT-" so the source dir wins over OCCT_LGPL_EXCEPTION.txt whatever order read_dir yields.
 		contains(&[occt_root.to_path_buf()], "OCCT-")?,
 		// 3: LICENSE_LGPL_21.txt
