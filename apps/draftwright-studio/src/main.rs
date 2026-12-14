@@ -1,6 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-use cadrum::{DVec3, SceneOption, Solid};
+use cadrum::{DVec3, Mesh, Solid};
 use eframe::egui;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -17,20 +17,40 @@ enum RibbonTab {
     Help,
 }
 
+#[derive(Clone, Copy)]
+struct ViewCamera {
+    yaw: f64,
+    pitch: f64,
+    zoom: f64,
+    pan: egui::Vec2,
+}
+
+impl Default for ViewCamera {
+    fn default() -> Self {
+        Self { yaw: 0.65, pitch: 0.35, zoom: 1.0, pan: egui::Vec2::ZERO }
+    }
+}
+
+struct ModelPreview {
+    mesh: Mesh,
+    center: DVec3,
+    radius: f64,
+}
+
 struct OutputFile {
     name: String,
     path: PathBuf,
 }
 
 enum JobResult {
-    ModelLoaded(PathBuf, Result<Vec<u8>, String>),
+    ModelLoaded(PathBuf, Result<ModelPreview, String>),
     DrawingRendered(Result<Vec<OutputFile>, String>),
 }
 
 struct StudioApp {
     step_path: Option<PathBuf>,
     draftwright_exe: Option<PathBuf>,
-    model_preview: Option<egui::TextureHandle>,
+    model_preview: Option<ModelPreview>,
     drawing_preview: Option<egui::TextureHandle>,
     outputs: Vec<OutputFile>,
     status: String,
@@ -38,6 +58,7 @@ struct StudioApp {
     pending_job: Option<Receiver<JobResult>>,
     active_tab: RibbonTab,
     about_open: bool,
+    camera: ViewCamera,
 }
 
 impl Default for StudioApp {
@@ -53,6 +74,7 @@ impl Default for StudioApp {
             pending_job: None,
             active_tab: RibbonTab::File,
             about_open: false,
+            camera: ViewCamera::default(),
         }
     }
 }
@@ -72,7 +94,7 @@ impl StudioApp {
         self.pending_job = Some(rx);
         let repaint = ctx.clone();
         thread::spawn(move || {
-            let result = load_cadrum_preview(&path);
+            let result = load_cadrum_mesh(&path);
             let _ = tx.send(JobResult::ModelLoaded(path, result));
             repaint.request_repaint();
         });
@@ -104,11 +126,12 @@ impl StudioApp {
         self.busy = false;
 
         match result {
-            JobResult::ModelLoaded(path, Ok(png)) => {
-                self.model_preview = decode_texture(ctx, "cadrum-model-preview", &png);
+            JobResult::ModelLoaded(path, Ok(model)) => {
+                self.model_preview = Some(model);
                 self.step_path = Some(path.clone());
                 self.drawing_preview = None;
                 self.outputs.clear();
+                self.camera = ViewCamera::default();
                 self.status = format!("模型已载入：{}", path.display());
             }
             JobResult::ModelLoaded(_, Err(error)) => {
@@ -200,11 +223,13 @@ impl StudioApp {
                 RibbonTab::View => {
                     ui.group(|ui| {
                         ui.vertical(|ui| {
-                            ui.add_enabled(false, egui::Button::new("适合窗口"));
+                            if ui.button("适合窗口").clicked() {
+                                self.camera = ViewCamera::default();
+                            }
                             ui.label("模型视图");
                         });
                     });
-                    ui.label("交互式视图控制将在 wgpu 视口阶段接入");
+                    ui.label("左键拖动旋转 · 滚轮缩放 · 中键拖动平移");
                 }
                 RibbonTab::Drawing => {
                     ui.group(|ui| {
@@ -264,6 +289,40 @@ impl StudioApp {
             });
         });
     }
+
+    fn draw_model_viewport(&mut self, ui: &mut egui::Ui) {
+        let available = ui.available_size().max(egui::Vec2::splat(1.0));
+        let (rect, response) = ui.allocate_exact_size(available, egui::Sense::drag());
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 2.0, egui::Color32::from_rgb(30, 34, 40));
+
+        if response.dragged_by(egui::PointerButton::Primary) {
+            let delta = response.drag_delta();
+            self.camera.yaw += delta.x as f64 * 0.008;
+            self.camera.pitch = (self.camera.pitch + delta.y as f64 * 0.008).clamp(-1.45, 1.45);
+        }
+        if response.dragged_by(egui::PointerButton::Middle) {
+            self.camera.pan += response.drag_delta();
+        }
+        if response.hovered() {
+            let scroll = ui.input(|input| input.smooth_scroll_delta.y);
+            if scroll.abs() > 0.0 {
+                self.camera.zoom = (self.camera.zoom * (scroll as f64 * 0.002).exp()).clamp(0.08, 30.0);
+            }
+        }
+
+        if let Some(model) = &self.model_preview {
+            paint_model(&painter, rect, model, self.camera);
+        } else {
+            painter.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "打开 STEP 文件后显示 Cadrum 模型",
+                egui::FontId::proportional(15.0),
+                egui::Color32::LIGHT_GRAY,
+            );
+        }
+    }
 }
 
 impl eframe::App for StudioApp {
@@ -280,20 +339,13 @@ impl eframe::App for StudioApp {
         });
 
         egui::SidePanel::left("model_panel")
-            .default_width(420.0)
+            .default_width(560.0)
             .resizable(true)
             .show(ctx, |ui| {
-                ui.heading("模型");
+                ui.heading("模型视口");
                 ui.label("Cadrum / OpenCASCADE");
                 ui.separator();
-                if let Some(texture) = &self.model_preview {
-                    let size = fit_size(texture.size_vec2(), ui.available_size());
-                    ui.add(egui::Image::new((texture.id(), size)));
-                } else {
-                    ui.centered_and_justified(|ui| {
-                        ui.label("打开 STEP 文件后显示模型预览");
-                    });
-                }
+                self.draw_model_viewport(ui);
             });
 
         egui::SidePanel::right("output_panel")
@@ -340,7 +392,7 @@ impl eframe::App for StudioApp {
                 .show(ctx, |ui| {
                     ui.label("Cadrum Draftwright Studio");
                     ui.label("桌面界面：egui / eframe（wgpu 后端）");
-                    ui.label("几何读取与模型预览：Cadrum / OpenCASCADE");
+                    ui.label("几何读取与模型视口：Cadrum / OpenCASCADE");
                     ui.label("工程图生成：外部 Draftwright CLI");
                     ui.separator();
                     ui.label("Cadrum：MIT License");
@@ -366,7 +418,7 @@ fn decode_texture(ctx: &egui::Context, name: &str, bytes: &[u8]) -> Option<egui:
     Some(ctx.load_texture(name, color, egui::TextureOptions::LINEAR))
 }
 
-fn load_cadrum_preview(path: &Path) -> Result<Vec<u8>, String> {
+fn load_cadrum_mesh(path: &Path) -> Result<ModelPreview, String> {
     let mut file = std::fs::File::open(path).map_err(|error| error.to_string())?;
     let solids = Solid::read_step(&mut file, Default::default())
         .map_err(|error| error.to_string())?;
@@ -375,16 +427,59 @@ fn load_cadrum_preview(path: &Path) -> Result<Vec<u8>, String> {
     }
     let mesh = Solid::mesh(&solids, Default::default())
         .map_err(|error| error.to_string())?;
-    let scene = mesh.scene(SceneOption {
-        view: DVec3::new(1.0, 1.0, 1.0),
-        hidden_edges: true,
-        shading: true,
-        ..Default::default()
+    let Some(first) = mesh.vertices.first().copied() else {
+        return Err("Cadrum 没有从 STEP 生成三角网格".into());
+    };
+    let (min, max) = mesh.vertices.iter().fold((first, first), |(min, max), p| {
+        (min.min(*p), max.max(*p))
     });
-    let mut png = Vec::new();
-    scene.write_png([1200, 900], &mut png)
-        .map_err(|error| error.to_string())?;
-    Ok(png)
+    let center = (min + max) * 0.5;
+    let radius = ((max - min).length() * 0.5).max(1.0e-6);
+    Ok(ModelPreview { mesh, center, radius })
+}
+
+fn paint_model(painter: &egui::Painter, rect: egui::Rect, model: &ModelPreview, camera: ViewCamera) {
+    let (sin_yaw, cos_yaw) = camera.yaw.sin_cos();
+    let (sin_pitch, cos_pitch) = camera.pitch.sin_cos();
+    let scale = (rect.width().min(rect.height()) as f64 / (model.radius * 2.8)) * camera.zoom;
+    let light = DVec3::new(-0.35, -0.55, 0.76).normalize();
+
+    let project = |point: DVec3| {
+        let p = point - model.center;
+        let x = p.x * cos_yaw - p.y * sin_yaw;
+        let y0 = p.x * sin_yaw + p.y * cos_yaw;
+        let y = y0 * cos_pitch - p.z * sin_pitch;
+        let z = y0 * sin_pitch + p.z * cos_pitch;
+        let screen = egui::pos2(
+            rect.center().x + (x * scale) as f32 + camera.pan.x,
+            rect.center().y - (y * scale) as f32 + camera.pan.y,
+        );
+        (screen, z)
+    };
+
+    let mut triangles = Vec::with_capacity(model.mesh.indices.len() / 3);
+    for indices in model.mesh.indices.chunks_exact(3) {
+        let Some(a) = model.mesh.vertices.get(indices[0]).copied() else { continue };
+        let Some(b) = model.mesh.vertices.get(indices[1]).copied() else { continue };
+        let Some(c) = model.mesh.vertices.get(indices[2]).copied() else { continue };
+        let (pa, za) = project(a);
+        let (pb, zb) = project(b);
+        let (pc, zc) = project(c);
+        let normal = (b - a).cross(c - a).normalize_or_zero();
+        let illumination = 0.42 + 0.58 * normal.dot(light).abs();
+        let shade = (150.0 * illumination).clamp(55.0, 205.0) as u8;
+        triangles.push(((za + zb + zc) / 3.0, [pa, pb, pc], shade));
+    }
+    triangles.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    for (_, points, shade) in triangles {
+        let fill = egui::Color32::from_rgb(shade, shade.saturating_add(5), shade.saturating_add(12));
+        painter.add(egui::Shape::convex_polygon(
+            points.to_vec(),
+            fill,
+            egui::Stroke::new(0.35, egui::Color32::from_rgb(25, 29, 34)),
+        ));
+    }
 }
 
 fn render_drawing(path: &Path, executable: Option<&Path>) -> Result<Vec<OutputFile>, String> {
