@@ -2,8 +2,8 @@
 name = "draftwright-studio"
 version = "0.1.0"
 edition = "2024"
-license = "AGPL-3.0-only"
-description = "Desktop technical drawing workbench built with Cadrum and Draftwright"
+license = "MIT"
+description = "Cadrum desktop engineering drawing workbench with an external Draftwright engine"
 
 [[bin]]
 name = "draftwright-studio"
@@ -11,7 +11,6 @@ path = "src/main.rs"
 
 [dependencies]
 cadrum = { path = "../.." }
-draftwright = { git = "https://github.com/sohuevip-debug/draftwright", rev = "160e8ae546c632f8c38e5935bd79938236cbb734", default-features = false }
 eframe = { version = "0.38", features = ["wgpu", "default_fonts"] }
 egui = "0.38"
 egui-wgpu = "0.38"
