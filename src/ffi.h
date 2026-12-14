@@ -351,6 +351,9 @@ std::unique_ptr<TopoDS_Edge> make_nurbs_edge(
     rust::Slice<const double> knots, rust::Slice<const int32_t> multiplicities,
     uint32_t degree, bool periodic, double first, double last);
 
+// Return a new edge handle with reversed topological orientation.
+std::unique_ptr<TopoDS_Edge> reverse_edge(const TopoDS_Edge& edge);
+
 // Edge query helpers.
 void edge_endpoints(const TopoDS_Edge& edge,
     double& sx, double& sy, double& sz,
