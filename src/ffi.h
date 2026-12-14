@@ -538,6 +538,12 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_stream(
     rust::Vec<uint32_t>& out_geometry_node_indices,
     rust::Vec<uint64_t>& out_color_ids,
     rust::Vec<float>& out_rgb);
+std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_instances_stream(
+    RustReader& reader,
+    rust::Vec<StepAssemblyDefinitionData>& out_definitions,
+    rust::Vec<StepAssemblyOccurrenceData>& out_occurrences,
+    rust::Vec<uint64_t>& out_color_ids,
+    rust::Vec<float>& out_rgb);
 
 // A solid id is written as one styled_item on that solid; a face style, being the
 // more specific one, overrides it.
