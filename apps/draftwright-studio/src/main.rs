@@ -1,32 +1,44 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-use cadrum::{SceneOption, Solid, DVec3};
+use cadrum::{DVec3, SceneOption, Solid};
 use eframe::egui;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
 
 struct OutputFile {
     name: String,
-    bytes: Vec<u8>,
+    path: PathBuf,
+}
+
+enum JobResult {
+    ModelLoaded(PathBuf, Result<Vec<u8>, String>),
+    DrawingRendered(Result<Vec<OutputFile>, String>),
 }
 
 struct StudioApp {
     step_path: Option<PathBuf>,
+    draftwright_exe: Option<PathBuf>,
     model_preview: Option<egui::TextureHandle>,
     drawing_preview: Option<egui::TextureHandle>,
     outputs: Vec<OutputFile>,
     status: String,
     busy: bool,
+    pending_job: Option<Receiver<JobResult>>,
 }
 
 impl Default for StudioApp {
     fn default() -> Self {
         Self {
             step_path: None,
+            draftwright_exe: None,
             model_preview: None,
             drawing_preview: None,
             outputs: Vec::new(),
             status: "打开 STEP 文件开始".into(),
             busy: false,
+            pending_job: None,
         }
     }
 }
@@ -41,20 +53,15 @@ impl StudioApp {
         };
 
         self.busy = true;
-        self.status = format!("正在由 Cadrum 读取：{}", path.display());
-        ctx.request_repaint();
-
-        match load_cadrum_preview(&path) {
-            Ok(png) => {
-                self.model_preview = decode_texture(ctx, "cadrum-model-preview", &png);
-                self.step_path = Some(path.clone());
-                self.drawing_preview = None;
-                self.outputs.clear();
-                self.status = format!("模型已载入：{}", path.display());
-            }
-            Err(error) => self.status = format!("模型载入失败：{error}"),
-        }
-        self.busy = false;
+        self.status = format!("Cadrum 正在读取：{}", path.display());
+        let (tx, rx) = mpsc::channel();
+        self.pending_job = Some(rx);
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let result = load_cadrum_preview(&path);
+            let _ = tx.send(JobResult::ModelLoaded(path, result));
+            repaint.request_repaint();
+        });
     }
 
     fn generate_drawing(&mut self, ctx: &egui::Context) {
@@ -65,30 +72,69 @@ impl StudioApp {
 
         self.busy = true;
         self.status = "Draftwright 正在分析特征、规划视图和生成工程图……".into();
-        ctx.request_repaint();
+        let executable = self.draftwright_exe.clone();
+        let (tx, rx) = mpsc::channel();
+        self.pending_job = Some(rx);
+        let repaint = ctx.clone();
+        thread::spawn(move || {
+            let result = render_drawing(&path, executable.as_deref());
+            let _ = tx.send(JobResult::DrawingRendered(result));
+            repaint.request_repaint();
+        });
+    }
 
-        match render_drawing(&path) {
-            Ok(outputs) => {
+    fn poll_job(&mut self, ctx: &egui::Context) {
+        let result = self.pending_job.as_ref().and_then(|rx| rx.try_recv().ok());
+        let Some(result) = result else { return };
+        self.pending_job = None;
+        self.busy = false;
+
+        match result {
+            JobResult::ModelLoaded(path, Ok(png)) => {
+                self.model_preview = decode_texture(ctx, "cadrum-model-preview", &png);
+                self.step_path = Some(path.clone());
+                self.drawing_preview = None;
+                self.outputs.clear();
+                self.status = format!("模型已载入：{}", path.display());
+            }
+            JobResult::ModelLoaded(_, Err(error)) => {
+                self.status = format!("模型载入失败：{error}");
+            }
+            JobResult::DrawingRendered(Ok(outputs)) => {
                 self.drawing_preview = outputs
                     .iter()
-                    .find(|file| file.name.ends_with(".png") || file.name == "png")
-                    .and_then(|file| decode_texture(ctx, "draftwright-drawing-preview", &file.bytes));
+                    .find(|file| file.path.extension().is_some_and(|ext| ext == "png"))
+                    .and_then(|file| std::fs::read(&file.path).ok())
+                    .and_then(|bytes| decode_texture(ctx, "draftwright-drawing-preview", &bytes));
                 self.outputs = outputs;
                 self.status = format!("工程图生成完成：{} 个输出文件", self.outputs.len());
             }
-            Err(error) => self.status = format!("工程图生成失败：{error}"),
+            JobResult::DrawingRendered(Err(error)) => {
+                self.status = format!("工程图生成失败：{error}");
+            }
         }
-        self.busy = false;
+    }
+
+    fn choose_draftwright(&mut self) {
+        let mut dialog = rfd::FileDialog::new();
+        #[cfg(target_os = "windows")]
+        { dialog = dialog.add_filter("Draftwright executable", &["exe"]); }
+        if let Some(path) = dialog.pick_file() {
+            self.draftwright_exe = Some(path.clone());
+            self.status = format!("Draftwright 引擎：{}", path.display());
+        }
     }
 
     fn save_output(&mut self, index: usize) {
         let Some(output) = self.outputs.get(index) else { return };
-        let suggested = output.name.clone();
-        let Some(path) = rfd::FileDialog::new().set_file_name(&suggested).save_file() else {
+        let Some(path) = rfd::FileDialog::new()
+            .set_file_name(&output.name)
+            .save_file()
+        else {
             return;
         };
-        match std::fs::write(&path, &output.bytes) {
-            Ok(()) => self.status = format!("已保存：{}", path.display()),
+        match std::fs::copy(&output.path, &path) {
+            Ok(_) => self.status = format!("已保存：{}", path.display()),
             Err(error) => self.status = format!("保存失败：{error}"),
         }
     }
@@ -96,6 +142,8 @@ impl StudioApp {
 
 impl eframe::App for StudioApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_job(ctx);
+
         egui::TopBottomPanel::top("ribbon").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.heading("Draftwright Studio");
@@ -105,6 +153,9 @@ impl eframe::App for StudioApp {
                 }
                 if ui.add_enabled(!self.busy && self.step_path.is_some(), egui::Button::new("生成工程图")).clicked() {
                     self.generate_drawing(ctx);
+                }
+                if ui.add_enabled(!self.busy, egui::Button::new("设置 Draftwright")).clicked() {
+                    self.choose_draftwright();
                 }
                 if let Some(path) = &self.step_path {
                     ui.separator();
@@ -185,11 +236,7 @@ fn fit_size(source: egui::Vec2, available: egui::Vec2) -> egui::Vec2 {
     source * scale
 }
 
-fn decode_texture(
-    ctx: &egui::Context,
-    name: &str,
-    bytes: &[u8],
-) -> Option<egui::TextureHandle> {
+fn decode_texture(ctx: &egui::Context, name: &str, bytes: &[u8]) -> Option<egui::TextureHandle> {
     let image = image::load_from_memory(bytes).ok()?.to_rgba8();
     let size = [image.width() as usize, image.height() as usize];
     let color = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
@@ -217,15 +264,52 @@ fn load_cadrum_preview(path: &Path) -> Result<Vec<u8>, String> {
     Ok(png)
 }
 
-fn render_drawing(path: &Path) -> Result<Vec<OutputFile>, String> {
-    let spec = draftwright::model::Spec::default();
-    let formats = ["png", "pdf", "svg", "dxf"];
-    let (_plan, files) = draftwright::api::render(path, None, &spec, &formats)
-        .map_err(|error| error.to_string())?;
-    Ok(files.into_iter().map(|(name, bytes)| OutputFile {
-        name: if name.starts_with('.') { format!("drawing{name}") } else { format!("drawing.{name}") },
-        bytes,
-    }).collect())
+fn render_drawing(path: &Path, executable: Option<&Path>) -> Result<Vec<OutputFile>, String> {
+    let output_dir = std::env::temp_dir()
+        .join("draftwright-studio")
+        .join(format!(
+            "job-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|error| error.to_string())?
+                .as_nanos()
+        ));
+    std::fs::create_dir_all(&output_dir).map_err(|error| error.to_string())?;
+    let prefix = output_dir.join("drawing");
+    let mut command = Command::new(executable.unwrap_or_else(|| Path::new("draftwright")));
+    let result = command
+        .arg("render")
+        .arg(path)
+        .arg("-o")
+        .arg(&prefix)
+        .arg("--formats")
+        .arg("png,pdf,svg,dxf")
+        .output()
+        .map_err(|error| format!("无法启动 Draftwright CLI。请安装 draftwright 或在“设置 Draftwright”中指定可执行文件：{error}"))?;
+
+    if !result.status.success() {
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        return Err(format!("Draftwright 返回错误：{}{}", stderr, stdout));
+    }
+
+    let mut outputs = Vec::new();
+    for entry in std::fs::read_dir(&output_dir).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let path = entry.path();
+        if path.is_file() {
+            outputs.push(OutputFile {
+                name: path.file_name().and_then(|name| name.to_str()).unwrap_or("drawing-output").to_string(),
+                path,
+            });
+        }
+    }
+    outputs.sort_by(|a, b| a.name.cmp(&b.name));
+    if outputs.is_empty() {
+        return Err("Draftwright 成功退出，但没有生成输出文件".into());
+    }
+    Ok(outputs)
 }
 
 fn main() -> eframe::Result<()> {
