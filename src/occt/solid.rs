@@ -175,6 +175,12 @@ impl Solid {
 		super::io::read_step_assembly(reader)
 	}
 
+	/// Read STEP/XDE with one local B-Rep set per unique part definition and
+	/// a separate world transform for every assembly occurrence.
+	pub fn read_step_assembly_instances<R: std::io::Read>(reader: &mut R) -> Result<StepAssemblyInstanceData, Error> {
+		super::io::read_step_assembly_instances(reader)
+	}
+
 
 	/// Intersect this solid with an infinite plane using OCCT's exact section algorithm.
 	/// Returned edges retain their native analytic/B-spline geometry; no tessellation
