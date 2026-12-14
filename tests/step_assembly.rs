@@ -58,6 +58,53 @@ fn step_xde_preserves_nested_occurrences_and_geometry_ownership() {
 }
 
 #[test]
+fn step_xde_exposes_shared_local_definitions_and_world_occurrences() {
+    let bytes = include_bytes!("../steps/as1-oc-214.stp");
+    let data = Solid::read_step_assembly_instances(&mut bytes.as_slice())
+        .expect("STEP XDE definition-instance import should succeed");
+
+    assert!(!data.nodes.is_empty(), "the occurrence tree must contain nodes");
+    assert!(!data.definitions.is_empty(), "the document must contain part definitions");
+    assert!(data.definitions.iter().all(|definition| {
+        definition.solids.iter().all(|solid| solid.is_valid())
+    }), "all local definition solids must pass B-Rep validation");
+
+    let mut occurrences_by_definition = std::collections::HashMap::<usize, Vec<usize>>::new();
+    for (node_index, node) in data.nodes.iter().enumerate() {
+        if let Some(definition_id) = node.definition_id {
+            assert!(!node.is_assembly);
+            assert!(definition_id < data.definitions.len());
+            occurrences_by_definition.entry(definition_id).or_default().push(node_index);
+        }
+        if let Some(parent) = node.parent {
+            assert!(parent < node_index, "parents must precede child occurrences");
+            assert!(data.nodes[parent].is_assembly);
+        }
+        assert!(node.transform.is_finite());
+    }
+
+    let repeated = occurrences_by_definition.iter()
+        .find(|(_, occurrences)| occurrences.len() >= 2)
+        .expect("fixture must contain a reused part definition");
+    let definition = &data.definitions[*repeated.0];
+    assert!(!definition.solids.is_empty(), "reused definition must have local geometry");
+
+    let [local_min, local_max] = definition.solids[0].bounding_box();
+    let local_center = (local_min + local_max) * 0.5;
+    let world_centers: Vec<_> = repeated.1.iter()
+        .map(|&node_index| data.nodes[node_index].transform.transform_point3(local_center))
+        .collect();
+    assert!(world_centers.iter().enumerate().any(|(index, center)| {
+        world_centers.iter().skip(index + 1).any(|other| center.distance(*other) > 1.0e-6)
+    }), "reused local geometry must have distinct world placements");
+
+    let first = &data.nodes[repeated.1[0]];
+    let second = &data.nodes[repeated.1[1]];
+    assert_eq!(first.definition_id, second.definition_id);
+    assert_ne!(first.transform, second.transform);
+}
+
+#[test]
 fn step_xde_keeps_color_metadata_for_colored_part_fixture() {
     let bytes = include_bytes!("../steps/colored_box.step");
     let data = Solid::read_step_assembly(&mut bytes.as_slice())
