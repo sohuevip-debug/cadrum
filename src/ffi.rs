@@ -87,6 +87,14 @@ mod ffi_bridge {
 		transform: Vec<f64>,
 	}
 
+	struct StepAssemblyOccurrenceColorData {
+		occurrence_index: u32,
+		topology_id: u64,
+		r: f32,
+		g: f32,
+		b: f32,
+	}
+
 	// Shared struct for mesh data returned from C++
 	struct MeshData {
 		vertices: Vec<f64>, // flat xyz
