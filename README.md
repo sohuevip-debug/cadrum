@@ -1285,7 +1285,8 @@ into an independently placed B-Rep:
   from definition-local coordinates to world coordinates.
 - Definition colors remain attached to the shared local solids. Instance color
   overrides are stored separately in the occurrence `colormap`, keyed by local
-  topology ID.
+  topology ID. `StepAssemblyInstanceData::effective_colormap(index)` merges the
+  definition styles with occurrence overrides (the latter take precedence).
 - Repeated occurrences intentionally share the same definition topology IDs;
   consumers should key geometry caches by `definition_id`, not by approximate
   mesh comparisons or occurrence-specific TShape copies.

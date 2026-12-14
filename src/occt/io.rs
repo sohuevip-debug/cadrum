@@ -230,6 +230,12 @@ pub(super) fn read_step_assembly_instances<R: Read>(reader: &mut R) -> Result<St
 			"STEP XDE instance color ID/RGB buffer lengths are inconsistent",
 		)));
 	}
+	if rgb.iter().any(|value| !value.is_finite() || !(0.0..=1.0).contains(value)) {
+		return Err(Error::Io(std::io::Error::new(
+			std::io::ErrorKind::InvalidData,
+			"STEP XDE definition colors contain a non-finite or out-of-range RGB component",
+		)));
+	}
 
 	let mut expected_solid_start = 0usize;
 	for (definition_id, definition) in raw_definitions.iter().enumerate() {
@@ -289,6 +295,15 @@ pub(super) fn read_step_assembly_instances<R: Read>(reader: &mut R) -> Result<St
 	let mut occurrence_colormaps: Vec<std::collections::HashMap<u64, Color>> =
 		(0..raw_occurrences.len()).map(|_| std::collections::HashMap::new()).collect();
 	for color in raw_occurrence_colors {
+		if !color.r.is_finite() || !color.g.is_finite() || !color.b.is_finite()
+			|| !(0.0..=1.0).contains(&color.r)
+			|| !(0.0..=1.0).contains(&color.g)
+			|| !(0.0..=1.0).contains(&color.b) {
+			return Err(Error::Io(std::io::Error::new(
+				std::io::ErrorKind::InvalidData,
+				"STEP XDE occurrence color contains a non-finite or out-of-range RGB component",
+			)));
+		}
 		let Some(colormap) = occurrence_colormaps.get_mut(color.occurrence_index as usize) else {
 			return Err(Error::Io(std::io::Error::new(
 				std::io::ErrorKind::InvalidData,
@@ -304,7 +319,20 @@ pub(super) fn read_step_assembly_instances<R: Read>(reader: &mut R) -> Result<St
 		let end = start + raw_definition.solid_count as usize;
 		let mut solids = Vec::with_capacity(end - start);
 		for raw_solid in raw_solids.iter().skip(start).take(end - start) {
-			let solid = Solid::new(ffi::clone_solid_handle(raw_solid), colormap.clone(), Vec::new());
+			// Keep only this solid's own styles. Cloning the document-wide color
+			// table into every Solid multiplies memory use by the number of solids.
+			let mut local_colormap = std::collections::HashMap::new();
+			let solid_id = ffi::solid_tshape_id(raw_solid);
+			if let Some(&color) = colormap.get(&solid_id) {
+				local_colormap.insert(solid_id, color);
+			}
+			for face in ffi::solid_faces(raw_solid).iter() {
+				let face_id = ffi::face_tshape_id(face);
+				if let Some(&color) = colormap.get(&face_id) {
+					local_colormap.insert(face_id, color);
+				}
+			}
+			let solid = Solid::new(ffi::clone_solid_handle(raw_solid), local_colormap, Vec::new());
 			if !solid.is_valid() {
 				return Err(Error::Io(std::io::Error::new(
 					std::io::ErrorKind::InvalidData,

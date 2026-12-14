@@ -156,6 +156,23 @@ pub struct StepAssemblyInstanceData {
     pub nodes: Vec<StepAssemblyInstanceNode>,
 }
 
+impl StepAssemblyInstanceData {
+    /// Resolve the colors visible on one occurrence. Definition-level solid/face
+    /// colors are the base; occurrence-level XDE styles override matching topology.
+    pub fn effective_colormap(&self, occurrence_index: usize) -> Option<std::collections::HashMap<u64, Color>> {
+        let occurrence = self.nodes.get(occurrence_index)?;
+        let mut colors = std::collections::HashMap::new();
+        if let Some(definition_id) = occurrence.definition_id {
+            let definition = self.definitions.get(definition_id)?;
+            for solid in &definition.solids {
+                colors.extend(solid.colormap().iter().map(|(&id, &color)| (id, color)));
+            }
+        }
+        colors.extend(occurrence.colormap.iter().map(|(&id, &color)| (id, color)));
+        Some(colors)
+    }
+}
+
 pub struct Solid {
 	pub(crate) inner: cxx::UniquePtr<ffi::TopoDS_Solid>,
 	edges: OnceLock<Vec<Edge>>,

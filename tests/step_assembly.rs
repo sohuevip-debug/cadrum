@@ -142,6 +142,13 @@ fn step_xde_keeps_color_metadata_for_colored_part_fixture() {
     assert!(instances.definitions.iter().any(|definition| {
         definition.solids.iter().any(|solid| !solid.colormap().is_empty())
     }), "definition-level XDE colors should remain attached to local geometry");
+
+    let colored_occurrence = instances.nodes.iter().position(|node| node.definition_id.is_some()
+        && !instances.definitions[node.definition_id.unwrap()].solids.iter()
+            .all(|solid| solid.colormap().is_empty()))
+        .expect("colored fixture must expose a colored part occurrence");
+    assert!(!instances.effective_colormap(colored_occurrence).unwrap().is_empty(),
+        "effective occurrence colors must include definition-level styles");
 }
 
 #[test]
