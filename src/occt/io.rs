@@ -306,7 +306,7 @@ pub(super) fn read_step_assembly_instances<R: Read>(reader: &mut R) -> Result<St
 		});
 	}
 
-	let nodes = raw_occurrences.into_iter().enumerate().map(|(index, occurrence)| {
+	let nodes = raw_occurrences.into_iter().map(|occurrence| {
 		let matrix = &occurrence.transform;
 		let transform = glam::DMat4::from_cols_array(&[
 			matrix[0], matrix[4], matrix[8], 0.0,
@@ -314,7 +314,6 @@ pub(super) fn read_step_assembly_instances<R: Read>(reader: &mut R) -> Result<St
 			matrix[2], matrix[6], matrix[10], 0.0,
 			matrix[3], matrix[7], matrix[11], 1.0,
 		]);
-		let _ = index;
 		StepAssemblyInstanceNode {
 			name: occurrence.name,
 			parent: (occurrence.parent_index != u32::MAX).then_some(occurrence.parent_index as usize),
