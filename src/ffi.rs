@@ -73,6 +73,20 @@ mod ffi_bridge {
 		is_assembly: bool,
 	}
 
+	struct StepAssemblyDefinitionData {
+		name: String,
+		solid_start: u32,
+		solid_count: u32,
+	}
+
+	struct StepAssemblyOccurrenceData {
+		name: String,
+		parent_index: u32,
+		definition_id: u32,
+		is_assembly: bool,
+		transform: Vec<f64>,
+	}
+
 	// Shared struct for mesh data returned from C++
 	struct MeshData {
 		vertices: Vec<f64>, // flat xyz
