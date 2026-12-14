@@ -142,7 +142,8 @@ pub struct StepAssemblyInstanceNode {
     /// Index into `StepAssemblyInstanceData::definitions`; None for assembly
     /// nodes and leaf nodes without solid geometry.
     pub definition_id: Option<usize>,
-    /// Definition-local to world transform, column-major 4x4 affine matrix.
+    /// Node-local to world transform, column-major 4x4 affine matrix.
+    /// For part occurrences this maps the shared definition's local geometry to world.
     pub transform: glam::DMat4,
     /// Per-occurrence color overrides keyed by local B-Rep TShape ID.
     pub colormap: std::collections::HashMap<u64, crate::common::color::Color>,
