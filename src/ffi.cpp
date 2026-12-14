@@ -3278,6 +3278,190 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_stream(
     return solids;
 }
 
+static void append_location_matrix(
+    const TopLoc_Location& location,
+    rust::Vec<double>& values)
+{
+    const gp_Trsf& transform = location.Transformation();
+    for (int row = 1; row <= 3; ++row) {
+        for (int column = 1; column <= 4; ++column) {
+            values.push_back(transform.Value(row, column));
+        }
+    }
+}
+
+static uint32_t find_step_definition(
+    const TDF_Label& label,
+    const std::vector<TDF_Label>& definitions)
+{
+    for (size_t index = 0; index < definitions.size(); ++index) {
+        if (definitions[index].IsEqual(label)) return static_cast<uint32_t>(index);
+    }
+    return std::numeric_limits<uint32_t>::max();
+}
+
+static uint32_t append_step_assembly_instance_node(
+    const TDF_Label& source_label,
+    uint32_t parent_index,
+    const TopLoc_Location& parent_location,
+    bool is_component,
+    const Handle(XCAFDoc_ColorTool)& color_tool,
+    rust::Vec<StepAssemblyDefinitionData>& out_definitions,
+    rust::Vec<StepAssemblyOccurrenceData>& out_occurrences,
+    rust::Vec<uint64_t>& out_color_ids,
+    rust::Vec<float>& out_rgb,
+    std::vector<TopoDS_Solid>& out_solids,
+    std::vector<TDF_Label>& definition_labels,
+    std::vector<TopLoc_Location>& definition_locations,
+    std::vector<TDF_Label>& assembly_stack)
+{
+    TDF_Label definition_label = source_label;
+    TopLoc_Location world_location = parent_location;
+    if (is_component) {
+        TDF_Label referred_label;
+        if (!XCAFDoc_ShapeTool::GetReferredShape(source_label, referred_label) || referred_label.IsNull()) {
+            throw std::runtime_error("STEP XDE assembly component has no referred definition");
+        }
+        definition_label = referred_label;
+        world_location = parent_location * XCAFDoc_ShapeTool::GetLocation(source_label);
+    }
+
+    const bool is_assembly = XCAFDoc_ShapeTool::IsAssembly(definition_label);
+    if (is_assembly && std::any_of(assembly_stack.begin(), assembly_stack.end(),
+            [&](const TDF_Label& ancestor) { return ancestor.IsEqual(definition_label); })) {
+        throw std::runtime_error("STEP XDE contains a cyclic nested assembly reference");
+    }
+
+    std::string name = xde_label_name(source_label);
+    if (name.empty() && is_component) name = xde_label_name(definition_label);
+    if (name.empty()) name = is_assembly ? "Assembly" : "Part";
+
+    StepAssemblyOccurrenceData occurrence;
+    occurrence.name = rust::String(name);
+    occurrence.parent_index = parent_index;
+    occurrence.definition_id = std::numeric_limits<uint32_t>::max();
+    occurrence.is_assembly = is_assembly;
+
+    const uint32_t node_index = static_cast<uint32_t>(out_occurrences.size());
+
+    if (is_assembly) {
+        TopoDS_Shape assembly_shape = XCAFDoc_ShapeTool::GetShape(definition_label);
+        if (!assembly_shape.IsNull()) {
+            world_location = world_location * assembly_shape.Location();
+        }
+        append_location_matrix(world_location, occurrence.transform);
+        out_occurrences.push_back(std::move(occurrence));
+
+        assembly_stack.push_back(definition_label);
+        TDF_LabelSequence components;
+        if (!XCAFDoc_ShapeTool::GetComponents(definition_label, components, false)) {
+            assembly_stack.pop_back();
+            throw std::runtime_error("STEP XDE assembly has no readable component sequence");
+        }
+        for (int index = 1; index <= components.Length(); ++index) {
+            append_step_assembly_instance_node(
+                components.Value(index), node_index, world_location, true,
+                color_tool, out_definitions, out_occurrences, out_color_ids, out_rgb,
+                out_solids, definition_labels, definition_locations, assembly_stack);
+        }
+        assembly_stack.pop_back();
+        return node_index;
+    }
+
+    TopoDS_Shape definition_shape = XCAFDoc_ShapeTool::GetShape(definition_label);
+    if (definition_shape.IsNull()) {
+        append_location_matrix(world_location, occurrence.transform);
+        out_occurrences.push_back(std::move(occurrence));
+        return node_index;
+    }
+
+    uint32_t definition_id = find_step_definition(definition_label, definition_labels);
+    if (definition_id == std::numeric_limits<uint32_t>::max()) {
+        const TopLoc_Location definition_location = definition_shape.Location();
+        definition_shape.Location(TopLoc_Location());
+
+        // Keep the original local B-Rep. Sewing orphan faces is the same
+        // recovery used by the legacy assembly reader, but no occurrence
+        // placement is baked into the resulting definition geometry.
+        TopoDS_Shape recovered = try_sew_orphan_faces(definition_shape, nullptr);
+        const uint32_t solid_start = static_cast<uint32_t>(out_solids.size());
+        for (TopExp_Explorer explorer(recovered, TopAbs_SOLID); explorer.More(); explorer.Next()) {
+            const TopoDS_Solid local_solid = TopoDS::Solid(explorer.Current());
+            out_solids.push_back(local_solid);
+
+            emit_xde_color(local_solid, local_solid, color_tool, out_color_ids, out_rgb);
+            for (TopExp_Explorer face_explorer(local_solid, TopAbs_FACE); face_explorer.More(); face_explorer.Next()) {
+                const TopoDS_Face& face = TopoDS::Face(face_explorer.Current());
+                emit_xde_color(face, face, color_tool, out_color_ids, out_rgb);
+            }
+        }
+
+        StepAssemblyDefinitionData definition;
+        std::string definition_name = xde_label_name(definition_label);
+        if (definition_name.empty()) definition_name = name;
+        definition.name = rust::String(definition_name);
+        definition.solid_start = solid_start;
+        definition.solid_count = static_cast<uint32_t>(out_solids.size()) - solid_start;
+        definition_id = static_cast<uint32_t>(out_definitions.size());
+        out_definitions.push_back(std::move(definition));
+        definition_labels.push_back(definition_label);
+        definition_locations.push_back(definition_location);
+    }
+
+    occurrence.definition_id = definition_id;
+    world_location = world_location * definition_locations[definition_id];
+    append_location_matrix(world_location, occurrence.transform);
+    out_occurrences.push_back(std::move(occurrence));
+    return node_index;
+}
+
+std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_instances_stream(
+    RustReader& reader,
+    rust::Vec<StepAssemblyDefinitionData>& out_definitions,
+    rust::Vec<StepAssemblyOccurrenceData>& out_occurrences,
+    rust::Vec<uint64_t>& out_color_ids,
+    rust::Vec<float>& out_rgb)
+{
+    STEPCAFControl_Reader step_reader;
+    step_reader.SetNameMode(true);
+    step_reader.SetColorMode(true);
+    RustReadStreambuf sbuf(reader);
+    std::istream input(&sbuf);
+    if (step_reader.ReadStream("stream", input) != IFSelect_RetDone) {
+        throw std::runtime_error("STEPCAFControl_Reader could not read the stream");
+    }
+
+    Handle(TDocStd_Document) document;
+    Handle(XCAFApp_Application) application = XCAFApp_Application::GetApplication();
+    application->NewDocument("MDTV-XCAF", document);
+    if (document.IsNull() || !step_reader.Transfer(document)) {
+        throw std::runtime_error("STEPCAFControl_Reader could not transfer the XDE document");
+    }
+
+    Handle(XCAFDoc_ShapeTool) shape_tool = XCAFDoc_DocumentTool::ShapeTool(document->Main());
+    Handle(XCAFDoc_ColorTool) color_tool = XCAFDoc_DocumentTool::ColorTool(document->Main());
+    if (shape_tool.IsNull()) throw std::runtime_error("XDE document has no shape tool");
+    if (color_tool.IsNull()) throw std::runtime_error("XDE document has no color tool");
+
+    TDF_LabelSequence free_shapes;
+    shape_tool->GetFreeShapes(free_shapes);
+    if (free_shapes.IsEmpty()) throw std::runtime_error("STEP file contains no free XDE shapes");
+
+    auto solids = std::make_unique<std::vector<TopoDS_Solid>>();
+    std::vector<TDF_Label> definition_labels;
+    std::vector<TopLoc_Location> definition_locations;
+    std::vector<TDF_Label> assembly_stack;
+    const TopLoc_Location identity;
+    const uint32_t no_parent = std::numeric_limits<uint32_t>::max();
+    for (int index = 1; index <= free_shapes.Length(); ++index) {
+        append_step_assembly_instance_node(
+            free_shapes.Value(index), no_parent, identity, false,
+            color_tool, out_definitions, out_occurrences, out_color_ids, out_rgb,
+            *solids, definition_labels, definition_locations, assembly_stack);
+    }
+    return solids;
+}
+
 
 
 // Copy of FindEntities in STEPCAFControl_Writer.cxx: falls back to the pieces a
