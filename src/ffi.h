@@ -273,6 +273,7 @@ std::unique_ptr<std::vector<TopoDS_Edge>> face_edges(const TopoDS_Face& face);
 std::unique_ptr<TopoDS_Solid> clone_solid_handle(const TopoDS_Solid& solid);
 std::unique_ptr<TopoDS_Edge> clone_edge_handle(const TopoDS_Edge& edge);
 std::unique_ptr<TopoDS_Face> clone_face_handle(const TopoDS_Face& face);
+std::unique_ptr<TopoDS_Face> reverse_face(const TopoDS_Face& face);
 
 // ==================== Edge Methods ====================
 
