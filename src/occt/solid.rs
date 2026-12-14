@@ -699,7 +699,7 @@ impl SolidStruct for Solid {
 			map
 		};
 
-		let data = ffi::mesh_shape(&Solid::to_ffi(solids.iter().copied()), options.deflection_linear, options.deflection_angular, options.relative_linear);
+		let data = ffi::mesh_shape(&Solid::to_ffi(solids.iter().copied()), options.deflection_linear, options.deflection_angular, options.relative_linear, true);
 		if !data.success {
 			return Err(Error::Tesselation);
 		}
