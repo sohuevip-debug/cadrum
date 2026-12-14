@@ -171,6 +171,20 @@ pub struct StepAssemblyInstanceMeshData {
     pub nodes: Vec<StepAssemblyInstanceNode>,
 }
 
+impl StepAssemblyInstanceMeshData {
+    /// Resolve definition mesh colors and occurrence overrides for one instance.
+    pub fn effective_colormap(&self, occurrence_index: usize) -> Option<std::collections::HashMap<u64, Color>> {
+        let occurrence = self.nodes.get(occurrence_index)?;
+        let mut colors = std::collections::HashMap::new();
+        if let Some(definition_id) = occurrence.definition_id {
+            let definition = self.definitions.get(definition_id)?;
+            colors.extend(definition.mesh.colormap.iter().map(|(&id, &color)| (id, color)));
+        }
+        colors.extend(occurrence.colormap.iter().map(|(&id, &color)| (id, color)));
+        Some(colors)
+    }
+}
+
 impl StepAssemblyInstanceData {
     /// Resolve the colors visible on one occurrence. Definition-level solid/face
     /// colors are the base; occurrence-level XDE styles override matching topology.

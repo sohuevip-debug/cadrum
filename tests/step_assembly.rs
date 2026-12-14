@@ -179,6 +179,9 @@ fn step_xde_meshes_each_unique_definition_in_local_coordinates() {
             && definition.mesh.indices.len() % 3 == 0
             && definition.mesh.face_ids.len() == definition.mesh.indices.len() / 3
     }), "each definition mesh must preserve vertex, normal, index and face-ID invariants");
+    assert!(data.nodes.iter().enumerate().filter(|(_, node)| node.definition_id.is_some())
+        .all(|(index, _)| data.effective_colormap(index).is_some()),
+        "every part occurrence must resolve an effective definition/instance color map");
 
     for node in &data.nodes {
         if let Some(definition_id) = node.definition_id {
