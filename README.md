@@ -1271,3 +1271,25 @@ End users must be able to rebuild and relink OCCT to satisfy this requirement.
 <!-- External References -->
 [occt]: https://dev.opencascade.org/
 [occt-license]: https://dev.opencascade.org/resources/licensing
+
+## STEP/XDE definition-instance import
+
+For assembly-aware consumers that need geometry reuse, use
+`Solid::read_step_assembly_instances` instead of flattening every component
+into an independently placed B-Rep:
+
+- `definitions` contains one local-coordinate B-Rep solid set per referred XDE
+  part definition. The `id` is unique within that import.
+- `nodes` preserves the occurrence hierarchy. Each part occurrence references
+  a `definition_id` and carries its own column-major 4×4 `DMat4` transform
+  from definition-local coordinates to world coordinates.
+- Definition colors remain attached to the shared local solids. Instance color
+  overrides are stored separately in the occurrence `colormap`, keyed by local
+  topology ID.
+- Repeated occurrences intentionally share the same definition topology IDs;
+  consumers should key geometry caches by `definition_id`, not by approximate
+  mesh comparisons or occurrence-specific TShape copies.
+
+The existing `Solid::read_step_assembly` API remains available for consumers
+that require independently placed solid copies and the legacy node-to-solid
+mapping.
