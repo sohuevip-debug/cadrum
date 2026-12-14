@@ -7,6 +7,16 @@ use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RibbonTab {
+    File,
+    View,
+    Drawing,
+    Annotate,
+    Export,
+    Help,
+}
+
 struct OutputFile {
     name: String,
     path: PathBuf,
@@ -26,6 +36,8 @@ struct StudioApp {
     status: String,
     busy: bool,
     pending_job: Option<Receiver<JobResult>>,
+    active_tab: RibbonTab,
+    about_open: bool,
 }
 
 impl Default for StudioApp {
@@ -39,6 +51,8 @@ impl Default for StudioApp {
             status: "打开 STEP 文件开始".into(),
             busy: false,
             pending_job: None,
+            active_tab: RibbonTab::File,
+            about_open: false,
         }
     }
 }
@@ -138,31 +152,124 @@ impl StudioApp {
             Err(error) => self.status = format!("保存失败：{error}"),
         }
     }
+
+    fn draw_ribbon(&mut self, ctx: &egui::Context) {
+        egui::TopBottomPanel::top("ribbon").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.heading("Cadrum Draftwright");
+                ui.separator();
+                for (tab, label) in [
+                    (RibbonTab::File, "文件"),
+                    (RibbonTab::View, "视图"),
+                    (RibbonTab::Drawing, "工程图"),
+                    (RibbonTab::Annotate, "标注"),
+                    (RibbonTab::Export, "导出"),
+                    (RibbonTab::Help, "帮助"),
+                ] {
+                    if ui.selectable_label(self.active_tab == tab, label).clicked() {
+                        self.active_tab = tab;
+                    }
+                }
+                ui.separator();
+                if let Some(path) = &self.step_path {
+                    ui.label(path.file_name().and_then(|s| s.to_str()).unwrap_or("STEP"));
+                } else {
+                    ui.label("未打开文档");
+                }
+            });
+            ui.separator();
+            ui.horizontal_wrapped(|ui| match self.active_tab {
+                RibbonTab::File => {
+                    ui.group(|ui| {
+                        ui.vertical(|ui| {
+                            if ui.add_enabled(!self.busy, egui::Button::new("📂 打开 STEP")).clicked() {
+                                self.open_step(ctx);
+                            }
+                            ui.label("文件");
+                        });
+                    });
+                    ui.group(|ui| {
+                        ui.vertical(|ui| {
+                            if ui.add_enabled(!self.busy, egui::Button::new("⚙ Draftwright 引擎")).clicked() {
+                                self.choose_draftwright();
+                            }
+                            ui.label("引擎设置");
+                        });
+                    });
+                }
+                RibbonTab::View => {
+                    ui.group(|ui| {
+                        ui.vertical(|ui| {
+                            ui.add_enabled(false, egui::Button::new("适合窗口"));
+                            ui.label("模型视图");
+                        });
+                    });
+                    ui.label("交互式视图控制将在 wgpu 视口阶段接入");
+                }
+                RibbonTab::Drawing => {
+                    ui.group(|ui| {
+                        ui.vertical(|ui| {
+                            if ui.add_enabled(!self.busy && self.step_path.is_some(), egui::Button::new("📐 自动生成")).clicked() {
+                                self.generate_drawing(ctx);
+                            }
+                            ui.label("自动工程图");
+                        });
+                    });
+                    ui.label("STEP 特征识别 · 视图规划 · 尺寸与标注");
+                }
+                RibbonTab::Annotate => {
+                    ui.group(|ui| {
+                        ui.vertical(|ui| {
+                            ui.add_enabled(false, egui::Button::new("标题栏"));
+                            ui.label("图纸属性");
+                        });
+                    });
+                    ui.group(|ui| {
+                        ui.vertical(|ui| {
+                            ui.add_enabled(false, egui::Button::new("尺寸编辑"));
+                            ui.label("标注编辑");
+                        });
+                    });
+                    ui.label("Spec 编辑和标注交互将在下一阶段接入");
+                }
+                RibbonTab::Export => {
+                    if self.outputs.is_empty() {
+                        ui.label("生成工程图后，可在此保存 PDF / SVG / DXF / PNG");
+                    }
+                    let mut save_index = None;
+                    for (index, output) in self.outputs.iter().enumerate() {
+                        ui.group(|ui| {
+                            ui.vertical(|ui| {
+                                if ui.button(format!("⬇ {}", output.name)).clicked() {
+                                    save_index = Some(index);
+                                }
+                                ui.label(output.path.extension().and_then(|s| s.to_str()).unwrap_or("输出"));
+                            });
+                        });
+                    }
+                    if let Some(index) = save_index {
+                        self.save_output(index);
+                    }
+                }
+                RibbonTab::Help => {
+                    ui.group(|ui| {
+                        ui.vertical(|ui| {
+                            if ui.button("关于 / 许可证").clicked() {
+                                self.about_open = true;
+                            }
+                            ui.label("帮助");
+                        });
+                    });
+                }
+            });
+        });
+    }
 }
 
 impl eframe::App for StudioApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_job(ctx);
-
-        egui::TopBottomPanel::top("ribbon").show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.heading("Draftwright Studio");
-                ui.separator();
-                if ui.add_enabled(!self.busy, egui::Button::new("打开 STEP")).clicked() {
-                    self.open_step(ctx);
-                }
-                if ui.add_enabled(!self.busy && self.step_path.is_some(), egui::Button::new("生成工程图")).clicked() {
-                    self.generate_drawing(ctx);
-                }
-                if ui.add_enabled(!self.busy, egui::Button::new("设置 Draftwright")).clicked() {
-                    self.choose_draftwright();
-                }
-                if let Some(path) = &self.step_path {
-                    ui.separator();
-                    ui.label(path.file_name().and_then(|s| s.to_str()).unwrap_or("STEP"));
-                }
-            });
-        });
+        self.draw_ribbon(ctx);
 
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -176,7 +283,7 @@ impl eframe::App for StudioApp {
             .default_width(420.0)
             .resizable(true)
             .show(ctx, |ui| {
-                ui.heading("三维模型");
+                ui.heading("模型");
                 ui.label("Cadrum / OpenCASCADE");
                 ui.separator();
                 if let Some(texture) = &self.model_preview {
@@ -196,7 +303,7 @@ impl eframe::App for StudioApp {
                 ui.heading("输出文件");
                 ui.separator();
                 if self.outputs.is_empty() {
-                    ui.label("生成工程图后，可在此保存 PDF / SVG / DXF / PNG");
+                    ui.label("暂无输出");
                 }
                 let mut save_index = None;
                 for (index, output) in self.outputs.iter().enumerate() {
@@ -213,7 +320,7 @@ impl eframe::App for StudioApp {
             });
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("工程图预览");
+            ui.heading("工程图");
             ui.label("Draftwright 自动视图、尺寸与标注");
             ui.separator();
             if let Some(texture) = &self.drawing_preview {
@@ -221,10 +328,26 @@ impl eframe::App for StudioApp {
                 ui.add(egui::Image::new((texture.id(), size)));
             } else {
                 ui.centered_and_justified(|ui| {
-                    ui.label("点击“生成工程图”创建技术图纸");
+                    ui.label("点击“工程图 → 自动生成”创建技术图纸");
                 });
             }
         });
+
+        if self.about_open {
+            egui::Window::new("关于 Cadrum Draftwright")
+                .open(&mut self.about_open)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    ui.label("Cadrum Draftwright Studio");
+                    ui.label("桌面界面：egui / eframe（wgpu 后端）");
+                    ui.label("几何读取与模型预览：Cadrum / OpenCASCADE");
+                    ui.label("工程图生成：外部 Draftwright CLI");
+                    ui.separator();
+                    ui.label("Cadrum：MIT License");
+                    ui.label("Draftwright CLI：AGPL-3.0；作为独立进程调用。");
+                    ui.label("Draftwright 的源代码与许可证应随其分发方式提供。");
+                });
+        }
     }
 }
 
@@ -286,7 +409,7 @@ fn render_drawing(path: &Path, executable: Option<&Path>) -> Result<Vec<OutputFi
         .arg("--formats")
         .arg("png,pdf,svg,dxf")
         .output()
-        .map_err(|error| format!("无法启动 Draftwright CLI。请安装 draftwright 或在“设置 Draftwright”中指定可执行文件：{error}"))?;
+        .map_err(|error| format!("无法启动 Draftwright CLI。请安装 draftwright 或在“文件 → Draftwright 引擎”中指定可执行文件：{error}"))?;
 
     if !result.status.success() {
         let stderr = String::from_utf8_lossy(&result.stderr);
@@ -315,13 +438,13 @@ fn render_drawing(path: &Path, executable: Option<&Path>) -> Result<Vec<OutputFi
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Draftwright Studio")
+            .with_title("Cadrum Draftwright Studio")
             .with_inner_size([1440.0, 900.0])
             .with_min_inner_size([1000.0, 650.0]),
         ..Default::default()
     };
     eframe::run_native(
-        "Draftwright Studio",
+        "Cadrum Draftwright Studio",
         options,
         Box::new(|_cc| Ok(Box::new(StudioApp::default()))),
     )
