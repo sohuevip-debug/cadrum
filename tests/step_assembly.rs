@@ -102,6 +102,26 @@ fn step_xde_exposes_shared_local_definitions_and_world_occurrences() {
     let second = &data.nodes[repeated.1[1]];
     assert_eq!(first.definition_id, second.definition_id);
     assert_ne!(first.transform, second.transform);
+
+    // The new local-definition API must reproduce the world-space geometry
+    // returned by the compatibility reader when its occurrence matrix is applied.
+    let legacy = Solid::read_step_assembly(&mut bytes.as_slice())
+        .expect("legacy XDE assembly import should still succeed");
+    for (node_index, node) in data.nodes.iter().enumerate() {
+        let Some(definition_id) = node.definition_id else { continue };
+        let local_solids = &data.definitions[definition_id].solids;
+        let placed_solids: Vec<_> = legacy.solids.iter()
+            .filter(|(owner, _)| *owner == node_index)
+            .map(|(_, solid)| solid)
+            .collect();
+        assert_eq!(local_solids.len(), placed_solids.len(),
+            "local definition solid count must match each legacy occurrence");
+        for (local, placed) in local_solids.iter().zip(placed_solids) {
+            let expected_center = node.transform.transform_point3(local.center());
+            assert!(expected_center.distance(placed.center()) < 1.0e-5,
+                "definition-local geometry and occurrence transform must reproduce the legacy world placement");
+        }
+    }
 }
 
 #[test]
