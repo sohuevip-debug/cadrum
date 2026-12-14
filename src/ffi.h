@@ -32,6 +32,8 @@ struct RustWriter;
 // Forward-declare shared structs (defined by cxx in ffi.rs.h)
 struct MeshData;
 struct StepAssemblyNodeData;
+struct StepAssemblyDefinitionData;
+struct StepAssemblyOccurrenceData;
 struct NurbsCurveData;
 struct NurbsSurfaceData;
 struct EdgeTopologyData;
