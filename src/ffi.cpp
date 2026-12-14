@@ -3300,6 +3300,41 @@ static uint32_t find_step_definition(
     return std::numeric_limits<uint32_t>::max();
 }
 
+static void emit_xde_definition_color(
+    const TopoDS_Shape& shape,
+    const Handle(XCAFDoc_ColorTool)& color_tool,
+    rust::Vec<uint64_t>& out_color_ids,
+    rust::Vec<float>& out_rgb)
+{
+    Quantity_Color color;
+    if (!color_tool->GetColor(shape, XCAFDoc_ColorSurf, color)
+        && !color_tool->GetColor(shape, XCAFDoc_ColorGen, color)) return;
+    out_color_ids.push_back(reinterpret_cast<uint64_t>(shape.TShape().get()));
+    out_rgb.push_back(static_cast<float>(color.Red()));
+    out_rgb.push_back(static_cast<float>(color.Green()));
+    out_rgb.push_back(static_cast<float>(color.Blue()));
+}
+
+static void emit_xde_instance_color(
+    const TopoDS_Shape& local_shape,
+    const TopLoc_Location& world_location,
+    uint32_t occurrence_index,
+    const Handle(XCAFDoc_ColorTool)& color_tool,
+    rust::Vec<StepAssemblyOccurrenceColorData>& out_colors)
+{
+    const TopoDS_Shape placed_shape = local_shape.Moved(world_location);
+    Quantity_Color color;
+    if (!color_tool->GetInstanceColor(placed_shape, XCAFDoc_ColorSurf, color)
+        && !color_tool->GetInstanceColor(placed_shape, XCAFDoc_ColorGen, color)) return;
+    StepAssemblyOccurrenceColorData entry;
+    entry.occurrence_index = occurrence_index;
+    entry.topology_id = reinterpret_cast<uint64_t>(local_shape.TShape().get());
+    entry.r = static_cast<float>(color.Red());
+    entry.g = static_cast<float>(color.Green());
+    entry.b = static_cast<float>(color.Blue());
+    out_colors.push_back(std::move(entry));
+}
+
 static uint32_t append_step_assembly_instance_node(
     const TDF_Label& source_label,
     uint32_t parent_index,
@@ -3308,6 +3343,7 @@ static uint32_t append_step_assembly_instance_node(
     const Handle(XCAFDoc_ColorTool)& color_tool,
     rust::Vec<StepAssemblyDefinitionData>& out_definitions,
     rust::Vec<StepAssemblyOccurrenceData>& out_occurrences,
+    rust::Vec<StepAssemblyOccurrenceColorData>& out_occurrence_colors,
     rust::Vec<uint64_t>& out_color_ids,
     rust::Vec<float>& out_rgb,
     std::vector<TopoDS_Solid>& out_solids,
@@ -3361,7 +3397,7 @@ static uint32_t append_step_assembly_instance_node(
         for (int index = 1; index <= components.Length(); ++index) {
             append_step_assembly_instance_node(
                 components.Value(index), node_index, world_location, true,
-                color_tool, out_definitions, out_occurrences, out_color_ids, out_rgb,
+                color_tool, out_definitions, out_occurrences, out_occurrence_colors, out_color_ids, out_rgb,
                 out_solids, definition_labels, definition_locations, assembly_stack);
         }
         assembly_stack.pop_back();
@@ -3389,10 +3425,10 @@ static uint32_t append_step_assembly_instance_node(
             const TopoDS_Solid local_solid = TopoDS::Solid(explorer.Current());
             out_solids.push_back(local_solid);
 
-            emit_xde_color(local_solid, local_solid, color_tool, out_color_ids, out_rgb);
+            emit_xde_definition_color(local_solid, color_tool, out_color_ids, out_rgb);
             for (TopExp_Explorer face_explorer(local_solid, TopAbs_FACE); face_explorer.More(); face_explorer.Next()) {
                 const TopoDS_Face& face = TopoDS::Face(face_explorer.Current());
-                emit_xde_color(face, face, color_tool, out_color_ids, out_rgb);
+                emit_xde_definition_color(face, color_tool, out_color_ids, out_rgb);
             }
         }
 
@@ -3410,6 +3446,15 @@ static uint32_t append_step_assembly_instance_node(
 
     occurrence.definition_id = definition_id;
     world_location = world_location * definition_locations[definition_id];
+    const StepAssemblyDefinitionData& definition = out_definitions[definition_id];
+    for (uint32_t solid_index = definition.solid_start;
+         solid_index < definition.solid_start + definition.solid_count; ++solid_index) {
+        const TopoDS_Solid& local_solid = out_solids[solid_index];
+        emit_xde_instance_color(local_solid, world_location, node_index, color_tool, out_occurrence_colors);
+        for (TopExp_Explorer face_explorer(local_solid, TopAbs_FACE); face_explorer.More(); face_explorer.Next()) {
+            emit_xde_instance_color(face_explorer.Current(), world_location, node_index, color_tool, out_occurrence_colors);
+        }
+    }
     append_location_matrix(world_location, occurrence.transform);
     out_occurrences.push_back(std::move(occurrence));
     return node_index;
@@ -3419,6 +3464,7 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_instances_stream(
     RustReader& reader,
     rust::Vec<StepAssemblyDefinitionData>& out_definitions,
     rust::Vec<StepAssemblyOccurrenceData>& out_occurrences,
+    rust::Vec<StepAssemblyOccurrenceColorData>& out_occurrence_colors,
     rust::Vec<uint64_t>& out_color_ids,
     rust::Vec<float>& out_rgb)
 {
@@ -3456,7 +3502,7 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_instances_stream(
     for (int index = 1; index <= free_shapes.Length(); ++index) {
         append_step_assembly_instance_node(
             free_shapes.Value(index), no_parent, identity, false,
-            color_tool, out_definitions, out_occurrences, out_color_ids, out_rgb,
+            color_tool, out_definitions, out_occurrences, out_occurrence_colors, out_color_ids, out_rgb,
             *solids, definition_labels, definition_locations, assembly_stack);
     }
     return solids;
