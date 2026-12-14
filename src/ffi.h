@@ -543,6 +543,7 @@ std::unique_ptr<std::vector<TopoDS_Solid>> read_step_assembly_instances_stream(
     RustReader& reader,
     rust::Vec<StepAssemblyDefinitionData>& out_definitions,
     rust::Vec<StepAssemblyOccurrenceData>& out_occurrences,
+    rust::Vec<StepAssemblyOccurrenceColorData>& out_occurrence_colors,
     rust::Vec<uint64_t>& out_color_ids,
     rust::Vec<float>& out_rgb);
 
