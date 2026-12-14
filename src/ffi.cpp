@@ -3300,19 +3300,34 @@ static uint32_t find_step_definition(
     return std::numeric_limits<uint32_t>::max();
 }
 
-static void emit_xde_definition_color(
+static void collect_xde_definition_color(
     const TopoDS_Shape& shape,
     const Handle(XCAFDoc_ColorTool)& color_tool,
-    rust::Vec<uint64_t>& out_color_ids,
-    rust::Vec<float>& out_rgb)
+    std::unordered_map<uint64_t, std::array<float, 3>>& colors)
 {
     Quantity_Color color;
     if (!color_tool->GetColor(shape, XCAFDoc_ColorSurf, color)
         && !color_tool->GetColor(shape, XCAFDoc_ColorGen, color)) return;
-    out_color_ids.push_back(reinterpret_cast<uint64_t>(shape.TShape().get()));
-    out_rgb.push_back(static_cast<float>(color.Red()));
-    out_rgb.push_back(static_cast<float>(color.Green()));
-    out_rgb.push_back(static_cast<float>(color.Blue()));
+    colors[reinterpret_cast<uint64_t>(shape.TShape().get())] = {
+        static_cast<float>(color.Red()),
+        static_cast<float>(color.Green()),
+        static_cast<float>(color.Blue())
+    };
+}
+
+static void emit_xde_definition_color(
+    const TopoDS_Shape& shape,
+    const std::unordered_map<uint64_t, std::array<float, 3>>& colors,
+    rust::Vec<uint64_t>& out_color_ids,
+    rust::Vec<float>& out_rgb)
+{
+    const uint64_t id = reinterpret_cast<uint64_t>(shape.TShape().get());
+    const auto it = colors.find(id);
+    if (it == colors.end()) return;
+    out_color_ids.push_back(id);
+    out_rgb.push_back(it->second[0]);
+    out_rgb.push_back(it->second[1]);
+    out_rgb.push_back(it->second[2]);
 }
 
 static void emit_xde_instance_color(
@@ -3416,19 +3431,27 @@ static uint32_t append_step_assembly_instance_node(
         const TopLoc_Location definition_location = definition_shape.Location();
         definition_shape.Location(TopLoc_Location());
 
-        // Keep the original local B-Rep. Sewing orphan faces is the same
-        // recovery used by the legacy assembly reader, but no occurrence
-        // placement is baked into the resulting definition geometry.
-        TopoDS_Shape recovered = try_sew_orphan_faces(definition_shape, nullptr);
+        // Capture definition styles before sewing: Sewing can replace orphan
+        // face TShapes, so carry their colors through its topology remap.
+        std::unordered_map<uint64_t, std::array<float, 3>> definition_colors;
+        for (TopExp_Explorer explorer(definition_shape, TopAbs_SOLID); explorer.More(); explorer.Next()) {
+            collect_xde_definition_color(explorer.Current(), color_tool, definition_colors);
+        }
+        for (TopExp_Explorer explorer(definition_shape, TopAbs_FACE); explorer.More(); explorer.Next()) {
+            collect_xde_definition_color(explorer.Current(), color_tool, definition_colors);
+        }
+
+        // Keep the original local B-Rep; no occurrence placement is baked into it.
+        TopoDS_Shape recovered = try_sew_orphan_faces(definition_shape, &definition_colors);
         const uint32_t solid_start = static_cast<uint32_t>(out_solids.size());
         for (TopExp_Explorer explorer(recovered, TopAbs_SOLID); explorer.More(); explorer.Next()) {
             const TopoDS_Solid local_solid = TopoDS::Solid(explorer.Current());
             out_solids.push_back(local_solid);
 
-            emit_xde_definition_color(local_solid, color_tool, out_color_ids, out_rgb);
+            emit_xde_definition_color(local_solid, definition_colors, out_color_ids, out_rgb);
             for (TopExp_Explorer face_explorer(local_solid, TopAbs_FACE); face_explorer.More(); face_explorer.Next()) {
                 const TopoDS_Face& face = TopoDS::Face(face_explorer.Current());
-                emit_xde_definition_color(face, color_tool, out_color_ids, out_rgb);
+                emit_xde_definition_color(face, definition_colors, out_color_ids, out_rgb);
             }
         }
 

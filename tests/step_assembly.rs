@@ -162,3 +162,28 @@ fn flat_step_reader_rejects_invalid_brep_topology() {
         "every flat STEP solid must pass OCCT B-Rep validation"
     );
 }
+
+
+#[test]
+fn step_xde_meshes_each_unique_definition_in_local_coordinates() {
+    let bytes = include_bytes!("../steps/as1-oc-214.stp");
+    let data = Solid::read_step_assembly_instance_mesh(
+        &mut bytes.as_slice(),
+        Default::default(),
+    ).expect("STEP XDE local-definition meshing should succeed");
+
+    assert!(!data.definitions.is_empty());
+    assert!(!data.nodes.is_empty());
+    assert!(data.definitions.iter().all(|definition| {
+        definition.mesh.vertices.len() == definition.mesh.normals.len()
+            && definition.mesh.indices.len() % 3 == 0
+            && definition.mesh.face_ids.len() == definition.mesh.indices.len() / 3
+    }), "each definition mesh must preserve vertex, normal, index and face-ID invariants");
+
+    for node in &data.nodes {
+        if let Some(definition_id) = node.definition_id {
+            assert!(definition_id < data.definitions.len());
+            assert!(node.transform.is_finite());
+        }
+    }
+}

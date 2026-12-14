@@ -216,7 +216,7 @@ mod ffi_bridge {
 		fn shape_contains_point(shape: &TopoDS_Solid, x: f64, y: f64, z: f64) -> bool;
 		fn shape_bounding_box(shape: &TopoDS_Solid, xmin: &mut f64, ymin: &mut f64, zmin: &mut f64, xmax: &mut f64, ymax: &mut f64, zmax: &mut f64);
 
-		fn mesh_shape(shape: &CxxVector<TopoDS_Solid>, linear: f64, angular: f64, relative: bool) -> MeshData;
+		fn mesh_shape(shape: &CxxVector<TopoDS_Solid>, linear: f64, angular: f64, relative: bool, parallel: bool) -> MeshData;
 
 		// ==================== Topology enumeration ====================
 

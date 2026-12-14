@@ -413,6 +413,10 @@ pub(super) fn write_brep<'a, W: Write>(solids: impl IntoIterator<Item = &'a Soli
 }
 
 pub(super) fn mesh<'a>(solids: impl IntoIterator<Item = &'a Solid>, options: crate::common::mesh::Tessellation) -> Result<crate::common::mesh::Mesh, Error> {
+	mesh_with_parallel(solids, options, false)
+}
+
+pub(super) fn mesh_with_parallel<'a>(solids: impl IntoIterator<Item = &'a Solid>, options: crate::common::mesh::Tessellation, parallel: bool) -> Result<crate::common::mesh::Mesh, Error> {
 	use crate::common::mesh::Mesh;
 	use glam::DVec3;
 
@@ -433,7 +437,7 @@ pub(super) fn mesh<'a>(solids: impl IntoIterator<Item = &'a Solid>, options: cra
 		map
 	};
 
-	let data = ffi::mesh_shape(&Solid::to_ffi(solids.iter().copied()), options.deflection_linear, options.deflection_angular, options.relative_linear);
+	let data = ffi::mesh_shape(&Solid::to_ffi(solids.iter().copied()), options.deflection_linear, options.deflection_angular, options.relative_linear, parallel);
 	if !data.success {
 		return Err(Error::Tesselation);
 	}

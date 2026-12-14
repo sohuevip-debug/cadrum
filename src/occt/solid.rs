@@ -156,6 +156,21 @@ pub struct StepAssemblyInstanceData {
     pub nodes: Vec<StepAssemblyInstanceNode>,
 }
 
+/// A unique local definition and its tessellated, definition-space geometry.
+#[derive(Debug)]
+pub struct StepAssemblyDefinitionMesh {
+    pub id: usize,
+    pub name: String,
+    pub mesh: crate::common::mesh::Mesh,
+}
+
+/// Background-worker-friendly XDE result: local meshes plus occurrence transforms.
+#[derive(Debug)]
+pub struct StepAssemblyInstanceMeshData {
+    pub definitions: Vec<StepAssemblyDefinitionMesh>,
+    pub nodes: Vec<StepAssemblyInstanceNode>,
+}
+
 impl StepAssemblyInstanceData {
     /// Resolve the colors visible on one occurrence. Definition-level solid/face
     /// colors are the base; occurrence-level XDE styles override matching topology.
@@ -199,6 +214,37 @@ impl Solid {
 	/// a separate world transform for every assembly occurrence.
 	pub fn read_step_assembly_instances<R: std::io::Read>(reader: &mut R) -> Result<StepAssemblyInstanceData, Error> {
 		super::io::read_step_assembly_instances(reader)
+	}
+
+	/// Read an XDE assembly and tessellate each unique local definition once.
+	/// The returned data contains only Rust-owned mesh buffers and occurrence
+	/// metadata, so callers can move it from a background worker to the UI thread.
+	pub fn read_step_assembly_instance_mesh<R: std::io::Read>(
+		reader: &mut R,
+		options: crate::common::mesh::Tessellation,
+	) -> Result<StepAssemblyInstanceMeshData, Error> {
+		let assembly = super::io::read_step_assembly_instances(reader)?;
+		let mut definitions = Vec::with_capacity(assembly.definitions.len());
+		for definition in assembly.definitions {
+			let mesh = if definition.solids.is_empty() {
+				crate::common::mesh::Mesh {
+					vertices: Vec::new(),
+					normals: Vec::new(),
+					indices: Vec::new(),
+					face_ids: Vec::new(),
+					colormap: std::collections::HashMap::new(),
+					edges: Vec::new(),
+				}
+			} else {
+				super::io::mesh_with_parallel(definition.solids.iter(), options, true)?
+			};
+			definitions.push(StepAssemblyDefinitionMesh {
+				id: definition.id,
+				name: definition.name,
+				mesh,
+			});
+		}
+		Ok(StepAssemblyInstanceMeshData { definitions, nodes: assembly.nodes })
 	}
 
 

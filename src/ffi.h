@@ -250,7 +250,7 @@ void shape_bounding_box(const TopoDS_Solid& shape,
 
 // ==================== Meshing ====================
 
-MeshData mesh_shape(const std::vector<TopoDS_Solid>& solids, double linear, double angular, bool relative);
+MeshData mesh_shape(const std::vector<TopoDS_Solid>& solids, double linear, double angular, bool relative, bool parallel);
 
 // ==================== Topology enumeration ====================
 

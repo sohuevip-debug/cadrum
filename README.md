@@ -1283,6 +1283,10 @@ into an independently placed B-Rep:
 - `nodes` preserves the occurrence hierarchy. Each part occurrence references
   a `definition_id` and carries its own column-major 4×4 `DMat4` transform
   from definition-local coordinates to world coordinates.
+- `Solid::read_step_assembly_instance_mesh` returns one local mesh per unique
+  definition and pure-Rust occurrence metadata. It enables a background worker
+  to return GPU-uploadable buffers without moving OCCT `Solid` handles across
+  threads; OCCT's mesher parallelizes face meshing for this API.
 - Definition colors remain attached to the shared local solids. Instance color
   overrides are stored separately in the occurrence `colormap`, keyed by local
   topology ID. `StepAssemblyInstanceData::effective_colormap(index)` merges the
