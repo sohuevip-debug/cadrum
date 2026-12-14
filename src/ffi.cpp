@@ -991,7 +991,7 @@ void shape_bounding_box(const TopoDS_Solid& shape,
 
 // ==================== Meshing ====================
 
-MeshData mesh_shape(const std::vector<TopoDS_Solid>& solids, double linear, double angular, bool relative) {
+MeshData mesh_shape(const std::vector<TopoDS_Solid>& solids, double linear, double angular, bool relative, bool parallel) {
     MeshData result;
     result.success = false;
     // BRepMesh_IncrementalMesh raises Standard_Failure on pathological
@@ -1001,7 +1001,7 @@ MeshData mesh_shape(const std::vector<TopoDS_Solid>& solids, double linear, doub
         TopoDS_Compound shape = compound_of(solids);
 
     // BRepMesh_IncrementalMesh(shape, linDeflection, isRelative, angDeflection, isInParallel)
-    BRepMesh_IncrementalMesh mesher(shape, linear, relative, angular, false);
+    BRepMesh_IncrementalMesh mesher(shape, linear, relative, angular, parallel);
     if (!mesher.IsDone()) {
         return result;
     }
