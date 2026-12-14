@@ -1847,6 +1847,11 @@ std::unique_ptr<TopoDS_Edge> make_nurbs_edge(
     return std::make_unique<TopoDS_Edge>(maker.Edge());
 }
 
+std::unique_ptr<TopoDS_Edge> reverse_edge(const TopoDS_Edge& edge) {
+    if (edge.IsNull()) throw std::runtime_error("cannot reverse a null edge");
+    return std::make_unique<TopoDS_Edge>(TopoDS::Edge(edge.Reversed()));
+}
+
 void edge_endpoints(const TopoDS_Edge& edge,
     double& sx, double& sy, double& sz,
     double& ex, double& ey, double& ez)
