@@ -123,6 +123,36 @@ pub struct StepAssemblyData {
     pub solids: Vec<(usize, Solid)>,
 }
 
+/// A unique STEP/XDE part definition in its own local coordinate system.
+#[derive(Debug)]
+pub struct StepAssemblyDefinition {
+    /// Definition index, unique within this imported STEP document.
+    pub id: usize,
+    pub name: String,
+    /// Local B-Reps. A definition can contain more than one solid.
+    pub solids: Vec<Solid>,
+}
+
+/// One occurrence in the STEP/XDE assembly tree.
+#[derive(Debug, Clone)]
+pub struct StepAssemblyInstanceNode {
+    pub name: String,
+    pub parent: Option<usize>,
+    pub is_assembly: bool,
+    /// Index into `StepAssemblyInstanceData::definitions`; None for assembly
+    /// nodes and leaf nodes without solid geometry.
+    pub definition_id: Option<usize>,
+    /// Definition-local to world transform, column-major 4x4 affine matrix.
+    pub transform: glam::DMat4,
+}
+
+/// STEP/XDE result with shared local definitions and separately placed occurrences.
+#[derive(Debug)]
+pub struct StepAssemblyInstanceData {
+    pub definitions: Vec<StepAssemblyDefinition>,
+    pub nodes: Vec<StepAssemblyInstanceNode>,
+}
+
 pub struct Solid {
 	pub(crate) inner: cxx::UniquePtr<ffi::TopoDS_Solid>,
 	edges: OnceLock<Vec<Edge>>,
