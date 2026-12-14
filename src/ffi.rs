@@ -228,6 +228,7 @@ mod ffi_bridge {
 		fn clone_solid_handle(solid: &TopoDS_Solid) -> UniquePtr<TopoDS_Solid>;
 		fn clone_edge_handle(edge: &TopoDS_Edge) -> UniquePtr<TopoDS_Edge>;
 		fn clone_face_handle(face: &TopoDS_Face) -> UniquePtr<TopoDS_Face>;
+		fn reverse_face(face: &TopoDS_Face) -> UniquePtr<TopoDS_Face>;
 
 		// ==================== Face Methods ====================
 
