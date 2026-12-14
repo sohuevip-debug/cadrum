@@ -18,6 +18,11 @@ pub struct Face {
 }
 
 impl Face {
+    /// Return a face handle with opposite topological orientation while sharing its OCCT TShape.
+    pub fn reversed(&self) -> Self {
+        Face::new(ffi::reverse_face(&self.inner))
+    }
+
     /// Sample every p-curve representation of an edge on this face.
     /// Seam edges can return two curves; UV samples are ordered by increasing parameter.
     pub fn pcurves_for_edge(&self, edge: &Edge, samples_per_curve: usize) -> Result<Vec<super::nurbs::PCurveData>, Error> {
