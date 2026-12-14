@@ -144,6 +144,8 @@ pub struct StepAssemblyInstanceNode {
     pub definition_id: Option<usize>,
     /// Definition-local to world transform, column-major 4x4 affine matrix.
     pub transform: glam::DMat4,
+    /// Per-occurrence color overrides keyed by local B-Rep TShape ID.
+    pub colormap: std::collections::HashMap<u64, crate::common::color::Color>,
 }
 
 /// STEP/XDE result with shared local definitions and separately placed occurrences.
