@@ -116,6 +116,12 @@ fn step_xde_keeps_color_metadata_for_colored_part_fixture() {
     );
     assert!(data.solids.iter().any(|(_, solid)| !solid.colormap().is_empty()),
         "XDE color styles should be attached to the returned solid topology");
+
+    let instances = Solid::read_step_assembly_instances(&mut bytes.as_slice())
+        .expect("colored STEP XDE definition-instance import should succeed");
+    assert!(instances.definitions.iter().any(|definition| {
+        definition.solids.iter().any(|solid| !solid.colormap().is_empty())
+    }), "definition-level XDE colors should remain attached to local geometry");
 }
 
 #[test]
