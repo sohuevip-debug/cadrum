@@ -3,7 +3,7 @@
 
 use super::ffi;
 use super::ffi::{RustReader, RustWriter};
-use super::solid::{Solid, StepAssemblyData, StepAssemblyNode};
+use super::solid::{Solid, StepAssemblyData, StepAssemblyDefinition, StepAssemblyInstanceData, StepAssemblyInstanceNode, StepAssemblyNode};
 use crate::common::{error::Error, step::{Unit, WriteAssembly}};
 use std::io::{Read, Write};
 
