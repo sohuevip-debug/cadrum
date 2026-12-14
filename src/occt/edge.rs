@@ -10,6 +10,12 @@ pub struct Edge {
 }
 
 impl Edge {
+    /// Return a handle with the opposite topological traversal orientation.
+    /// The underlying OCCT TShape remains shared with the source edge.
+    pub fn reversed(&self) -> Self {
+        Edge { inner: ffi::reverse_edge(&self.inner) }
+    }
+
     /// True when the edge's two topological vertices are the same.
     pub fn is_closed(&self) -> bool {
         ffi::edge_is_closed(&self.inner)
