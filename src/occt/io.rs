@@ -184,18 +184,6 @@ pub(super) fn read_step_assembly<R: Read>(reader: &mut R) -> Result<StepAssembly
 		.zip(rgb.chunks_exact(3))
 		.map(|(id, color)| (id, Color { r: color[0], g: color[1], b: color[2] }))
 		.collect();
-
-	let mut occurrence_colormaps: Vec<std::collections::HashMap<u64, Color>> =
-		(0..raw_occurrences.len()).map(|_| std::collections::HashMap::new()).collect();
-	for color in raw_occurrence_colors {
-		let Some(colormap) = occurrence_colormaps.get_mut(color.occurrence_index as usize) else {
-			return Err(Error::Io(std::io::Error::new(
-				std::io::ErrorKind::InvalidData,
-				"STEP XDE occurrence color references a missing node",
-			)));
-		};
-		colormap.insert(color.topology_id, Color { r: color.r, g: color.g, b: color.b });
-	}
 	let imported_solids = Solid::from_ffi(&raw_solids, &colormap, &[]);
 	let mut solids = Vec::with_capacity(imported_solids.len());
 	for (geometry_index, (solid, node_index)) in imported_solids
@@ -297,6 +285,18 @@ pub(super) fn read_step_assembly_instances<R: Read>(reader: &mut R) -> Result<St
 		.zip(rgb.chunks_exact(3))
 		.map(|(id, color)| (id, Color { r: color[0], g: color[1], b: color[2] }))
 		.collect();
+
+	let mut occurrence_colormaps: Vec<std::collections::HashMap<u64, Color>> =
+		(0..raw_occurrences.len()).map(|_| std::collections::HashMap::new()).collect();
+	for color in raw_occurrence_colors {
+		let Some(colormap) = occurrence_colormaps.get_mut(color.occurrence_index as usize) else {
+			return Err(Error::Io(std::io::Error::new(
+				std::io::ErrorKind::InvalidData,
+				"STEP XDE occurrence color references a missing node",
+			)));
+		};
+		colormap.insert(color.topology_id, Color { r: color.r, g: color.g, b: color.b });
+	}
 
 	let mut definitions = Vec::with_capacity(raw_definitions.len());
 	for (definition_id, raw_definition) in raw_definitions.iter().enumerate() {
