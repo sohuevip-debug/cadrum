@@ -130,7 +130,7 @@ fn find_occt_whitelist(occt_root: &Path) -> Option<[PathBuf; 6]> {
 }
 
 // OCCT toolkits to link against (OCCT 7.8+ / 8.x naming).
-const OCC_LIBS: &[&str] = &["TKernel", "TKMath", "TKBRep", "TKTopAlgo", "TKPrim", "TKBO", "TKBool", "TKShHealing", "TKMesh", "TKGeomBase", "TKGeomAlgo", "TKG3d", "TKG2d", "TKXSBase", "TKDE", "TKOffset", "TKFillet", "TKFeat", "TKDESTEP", "TKBinXCAF", "TKXmlXCAF", "TKXCAF", "TKVCAF", "TKStd", "TKStdL", "TKBin", "TKXml", "TKCAF", "TKLCAF", "TKBinL", "TKXmlL", "TKCDF", "TKV3d", "TKService", "TKHLR"];
+const OCC_LIBS: &[&str] = &["TKernel", "TKMath", "TKBRep", "TKTopAlgo", "TKPrim", "TKBO", "TKBool", "TKShHealing", "TKMesh", "TKGeomBase", "TKGeomAlgo", "TKG3d", "TKG2d", "TKXSBase", "TKDE", "TKOffset", "TKFillet", "TKFeat", "TKDESTEP", "TKXmlXCAF", "TKXCAF", "TKVCAF", "TKStd", "TKStdL", "TKBin", "TKXml", "TKCAF", "TKLCAF", "TKBinL", "TKXmlL", "TKCDF", "TKV3d", "TKService", "TKHLR"];
 
 // Apply target-conditional C++ flags through `apply`, shared so the wrapper and the OCCT source build get identical flags, in particular the same wasm EH encoding (#199, #233).
 fn apply_compiler_flags(mut apply: impl FnMut(&str)) {
