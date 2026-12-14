@@ -297,12 +297,12 @@ impl StudioApp {
         painter.rect_filled(rect, 2.0, egui::Color32::from_rgb(30, 34, 40));
 
         if response.dragged_by(egui::PointerButton::Primary) {
-            let delta = response.drag_delta();
+            let delta = ui.input(|input| input.pointer.delta());
             self.camera.yaw += delta.x as f64 * 0.008;
             self.camera.pitch = (self.camera.pitch + delta.y as f64 * 0.008).clamp(-1.45, 1.45);
         }
         if response.dragged_by(egui::PointerButton::Middle) {
-            self.camera.pan += response.drag_delta();
+            self.camera.pan += ui.input(|input| input.pointer.delta());
         }
         if response.hovered() {
             let scroll = ui.input(|input| input.smooth_scroll_delta.y);
