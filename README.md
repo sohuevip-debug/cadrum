@@ -1260,6 +1260,18 @@ Compiled binaries include [OpenCASCADE Technology][occt] (OCCT), which is licens
 Users who distribute applications built with cadrum must comply with the LGPL 2.1 terms.
 End users must be able to rebuild and relink OCCT to satisfy this requirement.
 
+## Desktop Application: Draftwright Studio
+
+An egui/eframe desktop workbench that uses Cadrum for STEP model geometry and the separate Draftwright CLI for automatic engineering drawings.
+
+See [apps/draftwright-studio](apps/draftwright-studio/README.md) for architecture, setup and usage. Launch it independently:
+
+```sh
+cargo run --manifest-path apps/draftwright-studio/Cargo.toml
+```
+
+Draftwright remains a separately installed AGPL-3.0 CLI process; it is not linked into the Cadrum library.
+
 <!-- Badges -->
 [license_img]: https://img.shields.io/github/license/lzpel/cadrum
 [license_link]: https://github.com/lzpel/cadrum/blob/main/LICENSE
