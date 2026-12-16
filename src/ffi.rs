@@ -135,6 +135,8 @@ mod ffi_bridge {
 		fn read_brep_wire_stream(data: &[u8]) -> Result<UniquePtr<CxxVector<TopoDS_Wire>>>;
 		fn read_brep_vertex_points(data: &[u8]) -> Result<Vec<f64>>;
 		fn read_brep_root(data: &[u8]) -> Result<UniquePtr<TopoDS_Shape>>;
+		fn read_step_root(reader: &mut RustReader, unit: u8) -> Result<UniquePtr<TopoDS_Shape>>;
+		fn wrap_step_face_as_shell(face: &TopoDS_Face) -> Result<UniquePtr<TopoDS_Shell>>;
 		fn shape_children(shape: &TopoDS_Shape) -> UniquePtr<CxxVector<TopoDS_Shape>>;
 		fn generic_shape_kind(shape: &TopoDS_Shape) -> i32;
 		fn generic_shape_tshape_id(shape: &TopoDS_Shape) -> u64;

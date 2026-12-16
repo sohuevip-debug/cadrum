@@ -103,6 +103,26 @@ impl Shape {
         Ok(Self { inner })
     }
 
+    /// Read all transferred STEP roots without sewing open sheets into solids.
+    /// Retains the native root type and shared topology. Unlike Solid::read_step,
+    /// this does not apply the solid-only orphan-recovery policy.
+    pub fn read_step<R: std::io::Read>(reader: &mut R, step: crate::Step) -> Result<Self, Error> {
+        let mut reader = ffi::RustReader::from_ref(reader);
+        let inner = ffi::read_step_root(&mut reader, step.unit as u8)
+            .map_err(|e| Error::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData, format!("step root: {}", e.what())
+            )))?;
+        Ok(Self { inner })
+    }
+
+    /// Wrap one transferred face in an open shell without sewing or copying
+    /// its existing edge/vertex topology.
+    pub fn wrap_face_as_shell(face: &super::face::Face) -> Result<super::shell::Shell, Error> {
+        let inner = ffi::wrap_step_face_as_shell(&face.inner)
+            .map_err(|e| Error::Validation(format!("wrap face as shell: {}", e.what())))?;
+        Ok(super::shell::Shell::from_inner(inner))
+    }
+
     /// Write the exact shape hierarchy using OCCT BinTools (no triangulation).
     pub fn write_brep<W: std::io::Write>(&self, writer: &mut W) -> Result<(), Error> {
         let mut rust_writer = RustWriter::from_ref(writer);
