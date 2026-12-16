@@ -514,6 +514,9 @@ bool face_project_point(const TopoDS_Face& face,
 // ==================== Colored STEP I/O ====================
 
 // Reads a STEP file from `reader` and returns the solids
+std::unique_ptr<TopoDS_Shape> read_step_root(RustReader& reader, uint8_t unit);
+std::unique_ptr<TopoDS_Shell> wrap_step_face_as_shell(const TopoDS_Face& face);
+
 std::unique_ptr<std::vector<TopoDS_Solid>> read_step_color_stream(
     RustReader&          reader,
     uint8_t              unit,

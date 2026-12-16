@@ -2811,6 +2811,32 @@ static double millimetres_per(uint8_t unit) {
     return UnitsMethods::GetLengthUnitScale(static_cast<UnitsMethods_LengthUnit>(unit), UnitsMethods_LengthUnit_Millimeter);
 }
 
+// Raw STEP topology transfer: no orphan sewing, no solid-only filtering.
+std::unique_ptr<TopoDS_Shape> read_step_root(RustReader& reader, uint8_t unit) {
+    STEPControl_Reader step_reader;
+    RustReadStreambuf sbuf(reader);
+    std::istream is(&sbuf);
+    if (step_reader.ReadStream("stream", is) != IFSelect_RetDone)
+        throw std::runtime_error("STEPControl_Reader could not read the stream");
+    step_reader.SetSystemLengthUnit(millimetres_per(unit));
+    if (step_reader.TransferRoots(Message_ProgressRange()) <= 0)
+        throw std::runtime_error("STEP transfer produced no roots");
+    TopoDS_Shape result = step_reader.OneShape();
+    if (result.IsNull()) throw std::runtime_error("STEP transfer produced null topology");
+    return std::make_unique<TopoDS_Shape>(result);
+}
+
+std::unique_ptr<TopoDS_Shell> wrap_step_face_as_shell(const TopoDS_Face& face) {
+    if (face.IsNull()) throw std::runtime_error("cannot wrap null face");
+    BRep_Builder builder;
+    TopoDS_Shell shell;
+    builder.MakeShell(shell);
+    builder.Add(shell, face);
+    if (!BRepCheck_Analyzer(shell).IsValid())
+        throw std::runtime_error("single-face shell failed BRepCheck");
+    return std::make_unique<TopoDS_Shell>(shell);
+}
+
 std::unique_ptr<std::vector<TopoDS_Solid>> read_step_color_stream(
     RustReader&          reader,
     uint8_t              unit,
