@@ -206,3 +206,18 @@ fn edge_closed_and_face_relative_seam_queries() {
     assert!(circle.is_closed());
     assert!(!line.is_closed());
 }
+
+#[test]
+fn degenerated_sphere_edges_return_real_pole_vertices() {
+    let center=DVec3::new(11.0,17.0,23.0);
+    let sphere=cadrum::Solid::sphere(8.0).translate(center);
+    let poles:Vec<_>=sphere.iter_edge().filter(|edge|edge.topology_data().degenerated)
+        .map(|edge| {
+            let start=edge.start_point();
+            assert!(approx_eq(start,edge.end_point(),TOL));
+            assert!(((start-center).length()-8.0).abs()<TOL);
+            start
+        }).collect();
+    assert_eq!(poles.len(),2);
+    assert!((poles[0]-poles[1]).length()>15.9);
+}

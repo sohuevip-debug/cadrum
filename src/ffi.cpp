@@ -1885,6 +1885,21 @@ void edge_endpoints(const TopoDS_Edge& edge,
     sx = 0.0; sy = 0.0; sz = 0.0;
     ex = 0.0; ey = 0.0; ez = 0.0;
     try {
+        // Pole/apex edges have no usable 3D curve. Their exact endpoints
+        // are topological vertices, not the default (0,0,0) on curve failure.
+        if (BRep_Tool::Degenerated(edge)) {
+            TopoDS_Vertex first, last;
+            TopExp::Vertices(edge, first, last);
+            if (first.IsNull()) first = last;
+            if (last.IsNull()) last = first;
+            if (!first.IsNull() && !last.IsNull()) {
+                const gp_Pnt start = BRep_Tool::Pnt(first);
+                const gp_Pnt end = BRep_Tool::Pnt(last);
+                sx = start.X(); sy = start.Y(); sz = start.Z();
+                ex = end.X(); ey = end.Y(); ez = end.Z();
+            }
+            return;
+        }
         BRepAdaptor_Curve curve(edge);
         gp_Pnt start = curve.Value(curve.FirstParameter());
         gp_Pnt end = curve.Value(curve.LastParameter());
