@@ -85,6 +85,9 @@ pub struct PCurveData {
     pub reversed: bool,
     /// Optional visualization/inspection samples in surface UV coordinates.
     pub points: Vec<glam::DVec2>,
+    /// Native analytic conic coefficients [cx,cy,ax,ay,bx,by] for
+    /// C + A cos(t) + B sin(t). Empty unless the original curve is a conic.
+    pub conic_coefficients: Vec<f64>,
     /// Whether an exact B-spline basis was recovered or exactly converted.
     pub nurbs_found: bool,
     pub rational: bool,
@@ -108,6 +111,7 @@ impl From<ffi::PCurveData> for PCurveData {
             .map(|p| glam::DVec2::new(p[0], p[1])).collect();
         Self {
             index: raw.index, first: raw.first, last: raw.last, reversed: raw.reversed, points,
+            conic_coefficients: raw.conic_coefficients,
             nurbs_found: raw.nurbs_found, rational: raw.rational, periodic: raw.periodic,
             degree: raw.degree, basis_first: raw.basis_first, basis_last: raw.basis_last,
             control_points, weights: raw.weights, knots: raw.knots,

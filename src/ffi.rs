@@ -33,6 +33,7 @@ mod ffi_bridge {
 		last: f64,
 		reversed: bool,
 		uv: Vec<f64>,
+		conic_coefficients: Vec<f64>,
 		nurbs_found: bool,
 		rational: bool,
 		periodic: bool,

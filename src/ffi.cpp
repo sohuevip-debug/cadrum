@@ -55,6 +55,8 @@
 #include <Geom2d_Curve.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
+#include <Geom2d_Circle.hxx>
+#include <Geom2d_Ellipse.hxx>
 #include <Geom2dConvert.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 
@@ -1221,6 +1223,25 @@ rust::Vec<PCurveData> face_edge_pcurves(const TopoDS_Face& face, const TopoDS_Ed
             const gp_Pnt2d point = curve->Value(first + (last - first) * alpha);
             data.uv.push_back(point.X());
             data.uv.push_back(point.Y());
+        }
+
+        // Preserve the original angular law of directly stored analytic
+        // conics. A rational NURBS conversion preserves the locus, but not
+        // necessarily the same angle parameterization. Dynamic type proves
+        // this harmonic form; the three evaluations extract its coefficients.
+        if (!Handle(Geom2d_Circle)::DownCast(curve).IsNull() ||
+            !Handle(Geom2d_Ellipse)::DownCast(curve).IsNull()) {
+            const double pi = std::acos(-1.0);
+            const gp_Pnt2d p0 = curve->Value(0.0);
+            const gp_Pnt2d p1 = curve->Value(pi);
+            const gp_Pnt2d p2 = curve->Value(pi / 2.0);
+            const double cx = (p0.X() + p1.X()) / 2.0;
+            const double cy = (p0.Y() + p1.Y()) / 2.0;
+            const double coefficients[] = {cx, cy, p0.X() - cx, p0.Y() - cy,
+                                           p2.X() - cx, p2.Y() - cy};
+            for (double value : coefficients) {
+                data.conic_coefficients.push_back(value);
+            }
         }
 
         // Preserve an exact 2D NURBS basis as well as the optional samples.
